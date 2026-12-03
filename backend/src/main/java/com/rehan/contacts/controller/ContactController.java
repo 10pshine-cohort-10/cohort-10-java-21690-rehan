@@ -44,7 +44,7 @@ public class ContactController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestParam(defaultValue = "company-asc") String sort) {
         return contactService.list(
-                authentication.getName(),
+                Long.valueOf(authentication.getName()),
                 page,
                 size,
                 firstName,
@@ -60,18 +60,18 @@ public class ContactController {
 
     @GetMapping("/companies")
     public List<String> companies(Authentication authentication) {
-        return contactService.listCompanies(authentication.getName());
+        return contactService.listCompanies(Long.valueOf(authentication.getName()));
     }
 
     @GetMapping("/{id}")
     public ContactResponse getOne(Authentication authentication, @PathVariable Long id) {
-        return contactService.getOne(authentication.getName(), id);
+        return contactService.getOne(Long.valueOf(authentication.getName()), id);
     }
 
     @PostMapping
     public ResponseEntity<ContactResponse> create(Authentication authentication,
                                                   @Valid @RequestBody CreateContactRequest req) {
-        ContactResponse created = contactService.create(authentication.getName(), req);
+        ContactResponse created = contactService.create(Long.valueOf(authentication.getName()), req);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 }

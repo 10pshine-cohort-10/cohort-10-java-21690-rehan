@@ -1,16 +1,32 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Modal from "./Modal";
 import TextField from "./TextField";
 import { changeUsername } from "../services/userService";
-import { saveToken } from "../utils/token";
+import { removeToken, saveToken } from "../utils/token";
 
 function ChangeUsernameModal({ currentUsername, onClose, onChanged }) {
+  const navigate = useNavigate();
   const [username, setUsername] = useState(currentUsername);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [storageFailed, setStorageFailed] = useState(false);
+
+  const handleClose = () => {
+    if (loading) return;
+    if (storageFailed) {
+      navigate("/login");
+      return;
+    }
+    onClose();
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (storageFailed) {
+      navigate("/login");
+      return;
+    }
     setError("");
 
     const newName = username.trim();
@@ -27,7 +43,11 @@ function ChangeUsernameModal({ currentUsername, onClose, onChanged }) {
     try {
       const res = await changeUsername({ username: newName });
       if (!saveToken(res.data.token)) {
-        setError("Could not save your login. Check your browser storage settings");
+        removeToken();
+        setStorageFailed(true);
+        setError(
+          "Your username was updated, but your browser could not save the new session. Please sign in again."
+        );
         return;
       }
       onChanged();
@@ -42,7 +62,8 @@ function ChangeUsernameModal({ currentUsername, onClose, onChanged }) {
     <Modal
       title="Change username"
       subtitle="Choose a unique username between 3 and 30 characters."
-      onClose={onClose}
+      onClose={handleClose}
+      dismissible={!loading}
     >
       <form onSubmit={handleSubmit}>
         <TextField
@@ -52,22 +73,31 @@ function ChangeUsernameModal({ currentUsername, onClose, onChanged }) {
           placeholder="Enter new username"
           autoComplete="username"
           value={username}
+          disabled={loading || storageFailed}
           onChange={(e) => setUsername(e.target.value)}
         />
         {error && <p className="error">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? (
-              <>
-                <span className="spinner" /> Saving...
-              </>
-            ) : (
-              "Save"
-            )}
-          </button>
+          {storageFailed ? (
+            <button type="submit" className="btn btn-primary">
+              Sign in again
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={handleClose} disabled={loading}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={loading}>
+                {loading ? (
+                  <>
+                    <span className="spinner" /> Saving...
+                  </>
+                ) : (
+                  "Save"
+                )}
+              </button>
+            </>
+          )}
         </div>
       </form>
     </Modal>

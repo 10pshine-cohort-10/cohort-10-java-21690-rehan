@@ -31,18 +31,22 @@ public class JwtService {
         this.expirationMs = expirationMs;
     }
 
-    public String generateToken(String username) {
+    public String generateToken(Long userId) {
         Date now = new Date();
         return Jwts.builder()
-                .subject(username)
+                .subject(String.valueOf(userId))
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMs))
                 .signWith(key)
                 .compact();
     }
 
-    public String extractUsername(String token) {
-        return getClaims(token).getSubject();
+    public Long extractUserId(String token) {
+        String subject = getClaims(token).getSubject();
+        if (subject == null) {
+            throw new IllegalArgumentException("Missing token subject");
+        }
+        return Long.valueOf(subject);
     }
 
     public boolean isTokenValid(String token) {

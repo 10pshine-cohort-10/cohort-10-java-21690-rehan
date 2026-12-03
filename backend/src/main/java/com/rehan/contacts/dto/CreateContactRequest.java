@@ -1,6 +1,7 @@
 package com.rehan.contacts.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
@@ -19,9 +20,9 @@ public record CreateContactRequest(
         String title,
 
         @Valid
-        List<ContactEmailRequest> emails,
+        List<@NotNull(message = "Email entry is required") ContactEmailRequest> emails,
 
         @Valid
-        List<ContactPhoneRequest> phones
+        List<@NotNull(message = "Phone entry is required") ContactPhoneRequest> phones
 ) {
 }

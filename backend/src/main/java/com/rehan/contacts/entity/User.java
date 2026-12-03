@@ -11,6 +11,9 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    private Long version;
+
     @Column(nullable = false, unique = true)
     private String username;
 
@@ -44,6 +47,8 @@ public class User {
     }
 
     public Long getId() { return id; }
+
+    public Long getVersion() { return version; }
 
     public String getUsername() { return username; }
     public void setUsername(String username) { this.username = username; }

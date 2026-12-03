@@ -18,6 +18,8 @@ function ResetModal({ onClose, onDone }) {
   const [code, setCode] = useState("");
   const [verifiedCode, setVerifiedCode] = useState("");
   const verifyAttemptRef = useRef(0);
+  const resendAttemptRef = useRef(0);
+  const mountedRef = useRef(true);
   const stepBodyRef = useRef(null);
   const prevStepRef = useRef(step);
   const [selected, setSelected] = useState({
@@ -36,6 +38,13 @@ function ResetModal({ onClose, onDone }) {
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -98,16 +107,25 @@ function ResetModal({ onClose, onDone }) {
     }
   };
 
+  const busy = loading || resending;
+
+  const handleClose = () => {
+    if (!busy) onClose();
+  };
+
   const handleResend = async () => {
     setError("");
     setInfo("");
 
+    const resendId = ++resendAttemptRef.current;
     setResending(true);
     try {
       await requestReset({ identifier: committedIdentifier });
+      if (!mountedRef.current || resendAttemptRef.current !== resendId) return;
       setInfo("A new 5-digit reset code has been sent.");
       setWait(RESEND_SECONDS);
     } catch (err) {
+      if (!mountedRef.current || resendAttemptRef.current !== resendId) return;
       const data = err.response?.data;
       if (err.response?.status === 429 && data?.secondsLeft) {
         setWait(data.secondsLeft);
@@ -115,7 +133,9 @@ function ResetModal({ onClose, onDone }) {
         setError(data?.message || "Could not resend code");
       }
     } finally {
-      setResending(false);
+      if (mountedRef.current && resendAttemptRef.current === resendId) {
+        setResending(false);
+      }
     }
   };
 
@@ -198,11 +218,15 @@ function ResetModal({ onClose, onDone }) {
     setLoading(true);
     try {
       await applyReset(payload);
+      if (!mountedRef.current) return;
       onDone();
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err.response?.data?.message || "Could not update your credentials");
     } finally {
-      setLoading(false);
+      if (mountedRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -213,7 +237,12 @@ function ResetModal({ onClose, onDone }) {
   };
 
   return (
-    <Modal title="Reset credentials" subtitle={subtitles[step]} onClose={onClose}>
+    <Modal
+      title="Reset credentials"
+      subtitle={subtitles[step]}
+      onClose={handleClose}
+      dismissible={!busy}
+    >
       <div className="steps" aria-hidden="true">
         <div className={`step ${step >= 1 ? "done" : ""}`} />
         <div className={`step ${step >= 2 ? "done" : ""}`} />
@@ -234,7 +263,7 @@ function ResetModal({ onClose, onDone }) {
           />
           {error && <p className="error">{error}</p>}
           <div className="step-actions">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
+            <button type="button" className="btn btn-secondary" onClick={handleClose} disabled={busy}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={loading}>
@@ -269,10 +298,12 @@ function ResetModal({ onClose, onDone }) {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={loading}
+              disabled={busy}
               onClick={() => {
                 verifyAttemptRef.current += 1;
+                resendAttemptRef.current += 1;
                 setLoading(false);
+                setResending(false);
                 setCommittedIdentifier("");
                 setCode("");
                 setVerifiedCode("");

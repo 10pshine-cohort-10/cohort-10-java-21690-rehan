@@ -25,6 +25,10 @@ function CreateContactModal({ onClose, onCreated }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const handleClose = () => {
+    if (!loading) onClose();
+  };
+
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
@@ -103,7 +107,7 @@ function CreateContactModal({ onClose, onCreated }) {
     <Modal
       title="New contact"
       subtitle="All fields are optional — fill in at least one detail."
-      onClose={onClose}
+      onClose={handleClose}
       dismissible={false}
     >
       <form className="contact-create-form" onSubmit={handleSubmit}>
@@ -239,7 +243,7 @@ function CreateContactModal({ onClose, onCreated }) {
         {error && <p className="error">{error}</p>}
 
         <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={handleClose} disabled={loading}>
             Cancel
           </button>
           <button type="submit" className="btn btn-primary" disabled={loading}>

@@ -10,6 +10,7 @@ import com.rehan.contacts.repository.ResetCodeRepository;
 import com.rehan.contacts.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -55,7 +56,9 @@ public class ResetService {
 
     @Transactional
     public void requestReset(ResetRequest req) {
-        User user = findUser(req.identifier());
+        User matched = findUser(req.identifier());
+        User user = userRepository.findByIdForUpdate(matched.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         if (!user.isVerified()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your account first");
         }
@@ -131,6 +134,9 @@ public class ResetService {
         if (newUsername == null && newEmail == null && newPassword == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose at least one detail to update");
         }
+        if (newUsername != null && (newUsername.length() < 3 || newUsername.length() > 30)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Username must be 3 to 30 characters");
+        }
         if (newPassword != null && newPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password is too long, use a shorter one");
         }
@@ -150,16 +156,12 @@ public class ResetService {
             }
 
             if (newUsername != null) {
-                if (!newUsername.equals(user.getUsername()) && identifierService.isTaken(newUsername)) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already taken");
-                }
+                identifierService.replace(user, user.getUsername(), newUsername, "Username already taken");
                 user.setUsername(newUsername);
             }
 
             if (newEmail != null) {
-                if (!newEmail.equals(user.getEmail()) && identifierService.isTaken(newEmail)) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
-                }
+                identifierService.replace(user, user.getEmail(), newEmail, "Email already registered");
                 user.setEmail(newEmail);
             }
 
@@ -170,7 +172,11 @@ public class ResetService {
                 user.setPassword(hashedPassword);
             }
 
-            userRepository.save(user);
+            try {
+                userRepository.saveAndFlush(user);
+            } catch (DataIntegrityViolationException ex) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Identifier already in use", ex);
+            }
             saved.setConsumedAt(LocalDateTime.now());
             resetCodeRepository.save(saved);
         });

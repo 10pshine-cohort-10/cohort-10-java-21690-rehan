@@ -47,7 +47,7 @@ public class ContactService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ContactResponse> list(String username,
+    public PageResponse<ContactResponse> list(Long userId,
                                               int page,
                                               int size,
                                               String firstName,
@@ -58,7 +58,7 @@ public class ContactService {
                                               LocalDate dateFrom,
                                               LocalDate dateTo,
                                               String sortKey) {
-        User user = findUser(username);
+        User user = findUser(userId);
         int safePage = Math.max(0, page);
         int safeSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, size));
 
@@ -82,22 +82,22 @@ public class ContactService {
     }
 
     @Transactional(readOnly = true)
-    public List<String> listCompanies(String username) {
-        User user = findUser(username);
+    public List<String> listCompanies(Long userId) {
+        User user = findUser(userId);
         return contactRepository.findDistinctCompaniesByUser(user);
     }
 
     @Transactional(readOnly = true)
-    public ContactResponse getOne(String username, Long id) {
-        User user = findUser(username);
+    public ContactResponse getOne(Long userId, Long id) {
+        User user = findUser(userId);
         Contact contact = contactRepository.findByIdAndUser(id, user)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Contact not found"));
         return toResponse(contact);
     }
 
     @Transactional
-    public ContactResponse create(String username, CreateContactRequest req) {
-        User user = findUser(username);
+    public ContactResponse create(Long userId, CreateContactRequest req) {
+        User user = findUser(userId);
 
         String firstName = blankToNull(req.firstName());
         String lastName = blankToNull(req.lastName());
@@ -221,8 +221,8 @@ public class ContactService {
         return primary.and(Sort.by("id").ascending());
     }
 
-    private User findUser(String username) {
-        return userRepository.findByUsername(username)
+    private User findUser(Long userId) {
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 

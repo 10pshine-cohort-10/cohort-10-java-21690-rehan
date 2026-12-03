@@ -27,19 +27,19 @@ public class UserController {
 
     @GetMapping("/me")
     public UserResponse me(Authentication authentication) {
-        return userService.getByUsername(authentication.getName());
+        return userService.getById(Long.valueOf(authentication.getName()));
     }
 
     @PutMapping("/me/username")
     public AuthResponse changeUsername(Authentication authentication,
                                        @Valid @RequestBody ChangeUsernameRequest req) {
-        return userService.changeUsername(authentication.getName(), req.username());
+        return userService.changeUsername(Long.valueOf(authentication.getName()), req.username());
     }
 
     @PutMapping("/me/password")
     public Map<String, String> changePassword(Authentication authentication,
                                               @Valid @RequestBody ChangePasswordRequest req) {
-        userService.changePassword(authentication.getName(), req);
+        userService.changePassword(Long.valueOf(authentication.getName()), req);
         return Map.of("message", "Password updated");
     }
 }

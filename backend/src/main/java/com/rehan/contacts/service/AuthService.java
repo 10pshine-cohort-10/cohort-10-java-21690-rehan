@@ -12,6 +12,7 @@ import com.rehan.contacts.repository.UserRepository;
 import com.rehan.contacts.repository.VerificationCodeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -92,7 +93,19 @@ public class AuthService {
         user.setPassword(hashedPassword);
         user.setFirstName(req.firstName());
         user.setLastName(req.lastName());
-        userRepository.save(user);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Identifier already in use", ex);
+        }
+
+        identifierService.reserve(user, req.username(), "Username already taken");
+        if (email != null) {
+            identifierService.reserve(user, email, "Email already registered");
+        }
+        if (phone != null) {
+            identifierService.reserve(user, phone, "Phone already registered");
+        }
 
         createCode(user);
     }
@@ -157,7 +170,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your account first");
         }
 
-        return new AuthResponse(jwtService.generateToken(user.getUsername()));
+        return new AuthResponse(jwtService.generateToken(user.getId()));
     }
 
     private void createCode(User user) {

@@ -22,6 +22,10 @@ function ChangePasswordModal({ onClose, onChanged }) {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
+  const handleClose = () => {
+    if (!loading) onClose();
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -65,7 +69,8 @@ function ChangePasswordModal({ onClose, onChanged }) {
     <Modal
       title="Change password"
       subtitle="Enter your current password and choose a new one (at least 8 characters, up to 72 UTF-8 bytes)."
-      onClose={onClose}
+      onClose={handleClose}
+      dismissible={!loading}
     >
       <form onSubmit={handleSubmit}>
         <TextField
@@ -100,7 +105,7 @@ function ChangePasswordModal({ onClose, onChanged }) {
         />
         {error && <p className="error">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={handleClose} disabled={loading}>
             Cancel
           </button>
           <button type="submit" className="btn btn-primary" disabled={loading}>

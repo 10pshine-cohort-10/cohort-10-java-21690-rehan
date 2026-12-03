@@ -100,6 +100,8 @@ function Home() {
 
   const [selectedId, setSelectedId] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [createSession, setCreateSession] = useState(0);
+  const createSessionRef = useRef(0);
 
   useEffect(() => {
     setSearchParamsRef.current = setSearchParams;
@@ -256,8 +258,8 @@ function Home() {
       .then((res) => {
         if (!active) return;
         const serverTotalPages = res.data?.totalPages || 0;
-        if (serverTotalPages > 0 && page >= serverTotalPages) {
-          setUrlPage(serverTotalPages - 1, true);
+        if (page >= Math.max(serverTotalPages, 1)) {
+          setUrlPage(Math.max(serverTotalPages - 1, 0), true);
           return;
         }
         setData(res.data);
@@ -356,8 +358,22 @@ function Home() {
     setUrlPage(nextPage, false);
   };
 
-  const handleCreated = () => {
+  const openCreateModal = () => {
+    const nextSession = createSessionRef.current + 1;
+    createSessionRef.current = nextSession;
+    setCreateSession(nextSession);
+    setShowCreate(true);
+  };
+
+  const closeCreateModal = () => {
+    createSessionRef.current += 1;
     setShowCreate(false);
+  };
+
+  const handleCreated = (sessionId) => {
+    if (createSessionRef.current === sessionId) {
+      setShowCreate(false);
+    }
     setError("");
     if (page !== 0) setUrlPage(0, true);
     setTries((prev) => prev + 1);
@@ -722,7 +738,7 @@ function Home() {
           <button
             type="button"
             className="contact-fab"
-            onClick={() => setShowCreate(true)}
+            onClick={openCreateModal}
             aria-label="New contact"
             title="New contact"
           >
@@ -740,8 +756,8 @@ function Home() {
 
       {showCreate && (
         <CreateContactModal
-          onClose={() => setShowCreate(false)}
-          onCreated={handleCreated}
+          onClose={closeCreateModal}
+          onCreated={() => handleCreated(createSession)}
         />
       )}
     </AppLayout>
