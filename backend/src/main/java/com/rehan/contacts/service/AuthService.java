@@ -12,11 +12,11 @@ import com.rehan.contacts.repository.UserRepository;
 import com.rehan.contacts.repository.VerificationCodeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
@@ -24,7 +24,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
 
 @Service
 public class AuthService {
@@ -36,25 +36,24 @@ public class AuthService {
     private static final int RESEND_WAIT_SECONDS = 60;
     private static final int MAX_CODE_ATTEMPTS = 5;
     private static final int MAX_PASSWORD_BYTES = 72;
-
-    private final ReentrantLock registerLock = new ReentrantLock();
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^\\+?[0-9][0-9\\s\\-()]{5,18}[0-9]$");
 
     private final UserRepository userRepository;
     private final VerificationCodeRepository codeRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final TransactionTemplate transactionTemplate;
+    private final IdentifierService identifierService;
 
     public AuthService(UserRepository userRepository,
                        VerificationCodeRepository codeRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
-                       TransactionTemplate transactionTemplate) {
+                       IdentifierService identifierService) {
         this.userRepository = userRepository;
         this.codeRepository = codeRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
-        this.transactionTemplate = transactionTemplate;
+        this.identifierService = identifierService;
     }
 
     public void register(RegisterRequest req) {
@@ -64,29 +63,26 @@ public class AuthService {
         if (email == null && phone == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter an email or a phone number");
         }
+        if (phone != null && !isValidPhone(phone)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid phone number");
+        }
         if (req.password().getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password is too long, use a shorter one");
         }
 
         String hashedPassword = passwordEncoder.encode(req.password());
 
-        registerLock.lock();
-        try {
-            transactionTemplate.executeWithoutResult(
-                    status -> saveNewUser(req, email, phone, hashedPassword));
-        } finally {
-            registerLock.unlock();
-        }
+        identifierService.runLocked(() -> saveNewUser(req, email, phone, hashedPassword));
     }
 
     private void saveNewUser(RegisterRequest req, String email, String phone, String hashedPassword) {
-        if (identifierTaken(req.username())) {
+        if (identifierService.isTaken(req.username())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already taken");
         }
-        if (email != null && identifierTaken(email)) {
+        if (email != null && identifierService.isTaken(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
         }
-        if (phone != null && identifierTaken(phone)) {
+        if (phone != null && identifierService.isTaken(phone)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone already registered");
         }
 
@@ -97,7 +93,19 @@ public class AuthService {
         user.setPassword(hashedPassword);
         user.setFirstName(req.firstName());
         user.setLastName(req.lastName());
-        userRepository.save(user);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Identifier already in use", ex);
+        }
+
+        identifierService.reserve(user, req.username(), "Username already taken");
+        if (email != null) {
+            identifierService.reserve(user, email, "Email already registered");
+        }
+        if (phone != null) {
+            identifierService.reserve(user, phone, "Phone already registered");
+        }
 
         createCode(user);
     }
@@ -162,7 +170,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your account first");
         }
 
-        return new AuthResponse(jwtService.generateToken(user.getUsername()));
+        return new AuthResponse(jwtService.generateToken(user.getId()));
     }
 
     private void createCode(User user) {
@@ -177,16 +185,18 @@ public class AuthService {
         log.info("Verification code for {}: {}", user.getUsername(), code);
     }
 
-    private boolean identifierTaken(String value) {
-        return userRepository.existsByUsername(value)
-                || userRepository.existsByEmail(value)
-                || userRepository.existsByPhone(value);
-    }
-
     private Optional<User> findByIdentifier(String identifier) {
         return userRepository.findByUsername(identifier)
                 .or(() -> userRepository.findByEmail(identifier))
                 .or(() -> userRepository.findByPhone(identifier));
+    }
+
+    private boolean isValidPhone(String phone) {
+        if (!PHONE_PATTERN.matcher(phone).matches()) {
+            return false;
+        }
+        long digits = phone.chars().filter(Character::isDigit).count();
+        return digits >= 7 && digits <= 15;
     }
 
     private String blankToNull(String value) {
