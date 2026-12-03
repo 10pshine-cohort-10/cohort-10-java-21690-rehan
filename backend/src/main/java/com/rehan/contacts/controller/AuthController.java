@@ -4,8 +4,11 @@ import com.rehan.contacts.dto.AuthResponse;
 import com.rehan.contacts.dto.LoginRequest;
 import com.rehan.contacts.dto.RegisterRequest;
 import com.rehan.contacts.dto.ResendRequest;
+import com.rehan.contacts.dto.ResetApplyRequest;
+import com.rehan.contacts.dto.ResetRequest;
 import com.rehan.contacts.dto.VerifyRequest;
 import com.rehan.contacts.service.AuthService;
+import com.rehan.contacts.service.ResetService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,9 +21,11 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final ResetService resetService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, ResetService resetService) {
         this.authService = authService;
+        this.resetService = resetService;
     }
 
     @PostMapping("/register")
@@ -45,5 +50,23 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest req) {
         return ResponseEntity.ok(authService.login(req));
+    }
+
+    @PostMapping("/reset-request")
+    public ResponseEntity<Map<String, String>> requestReset(@Valid @RequestBody ResetRequest req) {
+        resetService.requestReset(req);
+        return ResponseEntity.ok(Map.of("message", "A 5-digit reset code has been sent"));
+    }
+
+    @PostMapping("/reset-verify")
+    public ResponseEntity<Map<String, String>> verifyReset(@Valid @RequestBody VerifyRequest req) {
+        resetService.verifyResetCode(req);
+        return ResponseEntity.ok(Map.of("message", "Code verified"));
+    }
+
+    @PostMapping("/reset-apply")
+    public ResponseEntity<Map<String, String>> applyReset(@Valid @RequestBody ResetApplyRequest req) {
+        resetService.applyReset(req);
+        return ResponseEntity.ok(Map.of("message", "Credentials updated"));
     }
 }

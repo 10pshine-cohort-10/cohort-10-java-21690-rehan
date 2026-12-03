@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import AuthLayout from "../components/AuthLayout";
+import TextField from "../components/TextField";
 import { resendCode, verify } from "../services/authService";
 
 const RESEND_SECONDS = 60;
@@ -77,39 +79,54 @@ function Verify() {
   };
 
   return (
-    <div className="card">
-      <h2>Verify your account</h2>
-      <p>Enter the 5-digit code.</p>
-      <form onSubmit={handleSubmit}>
-        <input
-          placeholder="Username, email or phone"
+    <AuthLayout>
+      <h1 className="auth-title">Verify account</h1>
+      <p className="auth-subtitle">Enter the 5-digit code to finish signing up</p>
+
+      <form className="auth-form" onSubmit={handleSubmit}>
+        <TextField
+          icon="user"
+          label="Username, email or phone"
+          name="identifier"
+          placeholder="Enter username, email or phone"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
         />
-        <input
-          placeholder="5-digit code"
+        <TextField
+          label="Verification code"
+          name="code"
+          className="code"
+          placeholder="00000"
           maxLength={5}
+          inputMode="numeric"
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
         />
         {error && <p className="error">{error}</p>}
         {info && <p className="success">{info}</p>}
-        <button type="submit" disabled={loading}>
-          {loading ? "Please wait..." : "Verify"}
+        <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
+          {loading ? (
+            <>
+              <span className="spinner" /> Verifying...
+            </>
+          ) : (
+            "Verify"
+          )}
         </button>
         <button
           type="button"
-          className="secondary"
+          className="btn btn-secondary btn-block"
           onClick={handleResend}
           disabled={resending || wait > 0}
         >
           {wait > 0 ? `Resend code in ${wait}s` : "Resend code"}
         </button>
       </form>
-      <p>
-        Back to <Link to="/login">Login</Link> or <Link to="/register">Register</Link>
+
+      <p className="auth-alt">
+        Back to <Link to="/login">Sign in</Link> or <Link to="/register">Create one</Link>
       </p>
-    </div>
+    </AuthLayout>
   );
 }
 

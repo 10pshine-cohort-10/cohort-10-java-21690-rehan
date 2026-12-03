@@ -1,0 +1,301 @@
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: var(--backdrop);
+  backdrop-filter: blur(6px);
+  animation: modalFade 0.16s ease-out;
+}
+
+.modal {
+  position: relative;
+  width: 100%;
+  max-width: 432px;
+  max-height: 92vh;
+  overflow: auto;
+  padding: 28px;
+  border-radius: 18px;
+  border: 1px solid var(--bd);
+  background: var(--card-bg);
+  box-shadow: var(--sh-lg);
+  animation: modalPop 0.22s var(--ease-spring);
+}
+
+.modal:focus {
+  outline: none;
+}
+
+@keyframes modalFade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+.modal h3 {
+  margin: 0 32px 4px 0;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.modal-sub {
+  margin: 0 0 20px;
+  color: var(--mu);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--mu);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.modal-close:hover {
+  background: var(--sf-2);
+  border-color: var(--bd);
+  color: var(--tx);
+}
+
+.modal form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal form > input {
+  width: 100%;
+  padding: 11.5px 14px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--sf);
+  color: var(--tx);
+  font-size: 14.5px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.modal form > input:focus {
+  outline: none;
+  border-color: var(--ac);
+  box-shadow: 0 0 0 3.5px var(--ac-soft);
+}
+
+.modal-actions,
+.step-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.modal-actions .btn,
+.step-actions .btn {
+  flex: 1;
+}
+
+.modal-actions button:not(.btn) {
+  flex: 1;
+  padding: 11px 16px;
+  border: 1px solid var(--ac);
+  border-radius: 10px;
+  background: var(--ac);
+  color: var(--on);
+  font-size: 14.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.2s var(--ease-spring),
+    box-shadow 0.2s ease;
+}
+
+.modal-actions button:not(.btn):hover:not(:disabled) {
+  background: var(--ac-h);
+  border-color: var(--ac-h);
+  transform: translateY(-2px);
+  box-shadow: var(--sh-md);
+}
+
+.modal-actions button.secondary:not(.btn) {
+  background: var(--sf-2);
+  border-color: var(--bd);
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.modal-actions button.secondary:not(.btn):hover:not(:disabled) {
+  background: var(--ac-soft);
+  border-color: var(--bd-s);
+  color: var(--ac-tx);
+  transform: translateY(-1px);
+  box-shadow: none;
+}
+
+.modal-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.steps {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+.step {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--sf-2);
+  border: 1px solid var(--bd);
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.step.done {
+  background: var(--ac);
+  border-color: var(--ac);
+}
+
+.reset-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reset-option {
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  background: var(--sf);
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  overflow: hidden;
+}
+
+.reset-option.selected {
+  border-color: var(--ac);
+  box-shadow: var(--sh-sm);
+}
+
+.reset-option-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: none;
+  background: transparent;
+  color: var(--tx);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.16s ease;
+}
+
+.reset-option-head:hover {
+  background: var(--sf-2);
+}
+
+.reset-option-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.reset-option-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--sf-2);
+  border: 1px solid var(--bd);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tx);
+  flex-shrink: 0;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.reset-option.selected .reset-option-icon {
+  background: var(--ac);
+  color: var(--on);
+  border-color: var(--ac);
+}
+
+.reset-option-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.reset-option-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tx);
+  display: block;
+}
+
+.reset-option-desc {
+  font-size: 12px;
+  color: var(--mu);
+  display: block;
+}
+
+.reset-option-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--bd-s);
+  background: var(--sf);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: transparent;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.reset-option.selected .reset-option-check {
+  background: var(--ac);
+  border-color: var(--ac);
+  color: var(--on);
+}
+
+.reset-option-check svg {
+  width: 13px;
+  height: 13px;
+}
+
+.reset-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--bd);
+  background: var(--sf-2);
+}

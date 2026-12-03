@@ -2,6 +2,7 @@ package com.rehan.contacts.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
@@ -12,6 +13,7 @@ public record RegisterRequest(
         @Email(message = "Enter a valid email")
         String email,
 
+        @Pattern(regexp = "^(\\s*|\\+?[0-9][0-9\\s\\-()]{5,18}[0-9])$", message = "Enter a valid phone number")
         String phone,
 
         @NotBlank(message = "Password is required")
