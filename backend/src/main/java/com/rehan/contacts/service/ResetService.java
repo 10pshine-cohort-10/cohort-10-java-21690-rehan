@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Optional;
 
 @Service
@@ -101,7 +102,7 @@ public class ResetService {
 
         resetCodeRepository.deleteByUser(user);
 
-        String code = String.format("%05d", random.nextInt(100000));
+        String code = String.format(Locale.ROOT, "%05d", random.nextInt(100000));
         ResetCode rc = new ResetCode();
         rc.setCode(passwordEncoder.encode(code));
         rc.setUser(user);
@@ -122,8 +123,12 @@ public class ResetService {
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public void verifyResetCode(VerifyRequest req) {
-        User user = findUser(req.identifier());
-        ResetCode saved = findResetCode(user);
+        Optional<User> userOpt = identifierService.findByIdentifier(req.identifier().trim());
+        if (userOpt.isEmpty()) {
+            log.info("Reset verification failed: unknown identifier");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Wrong code");
+        }
+        ResetCode saved = findResetCode(userOpt.get());
         validateCode(saved, req.code());
     }
 
@@ -149,7 +154,9 @@ public class ResetService {
         ResponseStatusException[] validationError = new ResponseStatusException[1];
 
         identifierService.runLocked(() -> {
-            User user = findUser(req.identifier());
+            User matched = findUser(req.identifier());
+            User user = userRepository.findByIdForUpdate(matched.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
             ResetCode saved = findResetCode(user);
             try {
                 validateCode(saved, req.code());

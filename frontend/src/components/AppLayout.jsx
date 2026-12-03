@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getInitials } from "../utils/initials";
-import { removeToken } from "../utils/token";
+import { getToken, removeToken } from "../utils/token";
 import Icon from "./Icon";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
@@ -9,6 +9,7 @@ import ThemeToggle from "./ThemeToggle";
 function AppLayout({ user, userError = "", onRetryUser, wide = false, children }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const menuRef = useRef(null);
   const triggerRef = useRef(null);
   const menuItemRefs = useRef([]);
@@ -93,7 +94,11 @@ function AppLayout({ user, userError = "", onRetryUser, wide = false, children }
 
   const handleLogout = () => {
     setMenuOpen(false);
-    removeToken();
+    if (!removeToken() || getToken() !== null) {
+      setLogoutError("Could not clear your session. Check your browser storage settings and try again.");
+      return;
+    }
+    setLogoutError("");
     navigate("/login");
   };
 
@@ -178,6 +183,14 @@ function AppLayout({ user, userError = "", onRetryUser, wide = false, children }
         </div>
       </header>
       <main className={`app-main ${wide ? "app-main-wide" : ""}`.trim()}>
+        {logoutError && (
+          <div className="user-load-alert" role="alert">
+            <span>{logoutError}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleLogout}>
+              Try again
+            </button>
+          </div>
+        )}
         {userError && !user && (
           <div className="user-load-alert" role="alert">
             <span>{userError}</span>

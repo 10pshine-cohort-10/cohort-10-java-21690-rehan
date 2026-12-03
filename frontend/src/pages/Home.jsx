@@ -95,8 +95,9 @@ function Home() {
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState("name");
-  const [filters, setFilters] = useState(() => createInitialFilters());
-  const [debouncedFilters, setDebouncedFilters] = useState(() => createInitialFilters());
+  const [filters, setFilters] = useState(createInitialFilters);
+  const [debouncedFilters, setDebouncedFilters] = useState(filters);
+  const filtersPending = filters !== debouncedFilters;
 
   const [selectedId, setSelectedId] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -353,7 +354,7 @@ function Home() {
   };
 
   const goToPage = (nextPage) => {
-    if (nextPage === page) return;
+    if (filtersPending || nextPage === page) return;
     setError("");
     setUrlPage(nextPage, false);
   };
@@ -712,7 +713,7 @@ function Home() {
               <button
                 type="button"
                 className="page-nav-btn"
-                disabled={loading || currentPage <= 0}
+                disabled={loading || filtersPending || currentPage <= 0}
                 onClick={() => goToPage(currentPage - 1)}
                 aria-label="Previous page"
                 title="Previous page"
@@ -725,7 +726,7 @@ function Home() {
               <button
                 type="button"
                 className="page-nav-btn"
-                disabled={loading || currentPage + 1 >= totalPages}
+                disabled={loading || filtersPending || currentPage + 1 >= totalPages}
                 onClick={() => goToPage(currentPage + 1)}
                 aria-label="Next page"
                 title="Next page"

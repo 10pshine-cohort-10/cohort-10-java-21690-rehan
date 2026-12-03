@@ -2159,6 +2159,8 @@ a.btn-primary:hover {
   .fc-avatar,
   .fc-name-btn,
   .fc-tile,
+  .fc-note-wrap,
+  .user-menu-dropdown,
   .btn,
   .detail {
     animation: none !important;

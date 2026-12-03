@@ -30,22 +30,37 @@ function CreateContactModal({ onClose, onCreated }) {
   };
 
   const handleChange = (e) => {
+    setError("");
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
   const updateEmail = (idx, key, value) => {
+    setError("");
     setEmails((prev) => prev.map((row, i) => (i === idx ? { ...row, [key]: value } : row)));
   };
 
   const updatePhone = (idx, key, value) => {
+    setError("");
     setPhones((prev) => prev.map((row, i) => (i === idx ? { ...row, [key]: value } : row)));
   };
 
+  const addEmail = () => {
+    setError("");
+    setEmails((prev) => [...prev, { label: "WORK", email: "" }]);
+  };
+
+  const addPhone = () => {
+    setError("");
+    setPhones((prev) => [...prev, { label: "WORK", phone: "" }]);
+  };
+
   const removeEmail = (idx) => {
+    setError("");
     setEmails((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ label: "WORK", email: "" }]));
   };
 
   const removePhone = (idx) => {
+    setError("");
     setPhones((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ label: "WORK", phone: "" }]));
   };
 
@@ -160,7 +175,7 @@ function CreateContactModal({ onClose, onCreated }) {
               type="button"
               className="btn-link contact-add-link"
               disabled={loading}
-              onClick={() => setEmails((prev) => [...prev, { label: "WORK", email: "" }])}
+              onClick={addEmail}
             >
               + Add email
             </button>
@@ -209,7 +224,7 @@ function CreateContactModal({ onClose, onCreated }) {
               type="button"
               className="btn-link contact-add-link"
               disabled={loading}
-              onClick={() => setPhones((prev) => [...prev, { label: "WORK", phone: "" }])}
+              onClick={addPhone}
             >
               + Add phone
             </button>

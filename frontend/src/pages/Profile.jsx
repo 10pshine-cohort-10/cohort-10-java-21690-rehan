@@ -22,7 +22,10 @@ function Profile() {
 
     getMe()
       .then((res) => {
-        if (active) setUser(res.data);
+        if (active) {
+          setUser(res.data);
+          setError("");
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -62,7 +65,7 @@ function Profile() {
     setMessage("Password updated");
   };
 
-  if (error) {
+  if (error && !user) {
     return (
       <AppLayout>
         <div className="state-card">
@@ -99,6 +102,15 @@ function Profile() {
         </div>
         {user.id != null && <span className="pill-badge">USER #{user.id}</span>}
       </section>
+
+      {error && (
+        <div className="user-load-alert" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleRetry}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {message && <p className="success">{message}</p>}
 

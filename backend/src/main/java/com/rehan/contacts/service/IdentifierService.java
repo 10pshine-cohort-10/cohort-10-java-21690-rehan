@@ -88,8 +88,12 @@ public class IdentifierService {
                 });
             }
         }
-        if (userIdentifierRepository.findById(newValue).isPresent()) {
-            return;
+        Optional<UserIdentifier> reserved = userIdentifierRepository.findById(newValue);
+        if (reserved.isPresent()) {
+            if (reserved.get().getUser().getId().equals(user.getId())) {
+                return;
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, conflictMessage);
         }
         try {
             userIdentifierRepository.saveAndFlush(new UserIdentifier(newValue, user));
