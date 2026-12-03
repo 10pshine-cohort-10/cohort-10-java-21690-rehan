@@ -50,7 +50,7 @@ function ChangeUsernameModal({ currentUsername, onClose, onChanged }) {
         );
         return;
       }
-      onChanged();
+      onChanged(newName);
     } catch (err) {
       setError(err.response?.data?.message || "Something went wrong");
     } finally {

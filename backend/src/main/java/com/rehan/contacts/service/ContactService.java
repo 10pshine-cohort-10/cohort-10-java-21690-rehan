@@ -31,12 +31,14 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class ContactService {
 
     private static final int MIN_SIZE = 1;
     private static final int MAX_SIZE = 50;
+    private static final char LIKE_ESCAPE = '\\';
 
     private final ContactRepository contactRepository;
     private final UserRepository userRepository;
@@ -158,40 +160,40 @@ public class ContactService {
 
             String fn = blankToNull(firstName);
             if (fn != null) {
-                predicates.add(cb.like(cb.lower(root.get("firstName")), "%" + fn.toLowerCase() + "%"));
+                predicates.add(cb.like(cb.lower(root.get("firstName")), toLikePattern(fn), LIKE_ESCAPE));
             }
 
             String ln = blankToNull(lastName);
             if (ln != null) {
-                predicates.add(cb.like(cb.lower(root.get("lastName")), "%" + ln.toLowerCase() + "%"));
+                predicates.add(cb.like(cb.lower(root.get("lastName")), toLikePattern(ln), LIKE_ESCAPE));
             }
 
             String comp = blankToNull(company);
             if (comp != null) {
-                predicates.add(cb.equal(cb.lower(root.get("company")), comp.toLowerCase()));
+                predicates.add(cb.equal(cb.lower(root.get("company")), comp.toLowerCase(Locale.ROOT)));
             }
 
             String compQ = blankToNull(companyQuery);
             if (compQ != null) {
-                predicates.add(cb.like(cb.lower(root.get("company")), "%" + compQ.toLowerCase() + "%"));
+                predicates.add(cb.like(cb.lower(root.get("company")), toLikePattern(compQ), LIKE_ESCAPE));
             }
 
             String cq = blankToNull(contactQuery);
             if (cq != null) {
-                String pattern = "%" + cq.toLowerCase() + "%";
+                String pattern = toLikePattern(cq);
 
                 Subquery<Long> emailSub = query.subquery(Long.class);
                 Root<ContactEmail> emailRoot = emailSub.from(ContactEmail.class);
                 emailSub.select(emailRoot.get("id")).where(
                         cb.equal(emailRoot.get("contact"), root),
-                        cb.like(cb.lower(emailRoot.get("email")), pattern)
+                        cb.like(cb.lower(emailRoot.get("email")), pattern, LIKE_ESCAPE)
                 );
 
                 Subquery<Long> phoneSub = query.subquery(Long.class);
                 Root<ContactPhone> phoneRoot = phoneSub.from(ContactPhone.class);
                 phoneSub.select(phoneRoot.get("id")).where(
                         cb.equal(phoneRoot.get("contact"), root),
-                        cb.like(cb.lower(phoneRoot.get("phone")), pattern)
+                        cb.like(cb.lower(phoneRoot.get("phone")), pattern, LIKE_ESCAPE)
                 );
 
                 predicates.add(cb.or(cb.exists(emailSub), cb.exists(phoneSub)));
@@ -224,6 +226,15 @@ public class ContactService {
     private User findUser(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
+    private String toLikePattern(String value) {
+        String escaped = value.toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+                .replace("[", "\\[");
+        return "%" + escaped + "%";
     }
 
     private String blankToNull(String value) {

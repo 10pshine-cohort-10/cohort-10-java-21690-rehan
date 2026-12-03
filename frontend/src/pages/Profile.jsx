@@ -50,10 +50,11 @@ function Profile() {
     setModal(name);
   };
 
-  const handleUsernameChanged = () => {
+  const handleUsernameChanged = (newUsername) => {
     setModal(null);
+    setUser((prev) => (prev ? { ...prev, username: newUsername } : prev));
     setMessage("Username updated");
-    setReloads(reloads + 1);
+    setReloads((prev) => prev + 1);
   };
 
   const handlePasswordChanged = () => {

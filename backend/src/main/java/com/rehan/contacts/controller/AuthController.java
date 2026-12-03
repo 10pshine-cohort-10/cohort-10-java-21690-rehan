@@ -55,7 +55,7 @@ public class AuthController {
     @PostMapping("/reset-request")
     public ResponseEntity<Map<String, String>> requestReset(@Valid @RequestBody ResetRequest req) {
         resetService.requestReset(req);
-        return ResponseEntity.ok(Map.of("message", "A 5-digit reset code has been sent"));
+        return ResponseEntity.ok(Map.of("message", "If an eligible account exists, a 5-digit reset code has been sent"));
     }
 
     @PostMapping("/reset-verify")

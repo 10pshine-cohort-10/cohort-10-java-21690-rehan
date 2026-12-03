@@ -314,7 +314,7 @@ function ResetModal({ onClose, onDone }) {
             >
               Back
             </button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
+            <button type="submit" className="btn btn-primary" disabled={loading || resending}>
               {loading ? (
                 <>
                   <span className="spinner" /> Verifying...

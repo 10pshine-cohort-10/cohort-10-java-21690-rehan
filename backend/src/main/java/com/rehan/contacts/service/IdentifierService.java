@@ -52,6 +52,13 @@ public class IdentifierService {
         if (isTakenByOther(user.getId(), value)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, conflictMessage);
         }
+        Optional<UserIdentifier> existing = userIdentifierRepository.findById(value);
+        if (existing.isPresent()) {
+            if (existing.get().getUser().getId().equals(user.getId())) {
+                return;
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, conflictMessage);
+        }
         try {
             userIdentifierRepository.saveAndFlush(new UserIdentifier(value, user));
         } catch (DataIntegrityViolationException ex) {
@@ -66,11 +73,23 @@ public class IdentifierService {
         if (isTakenByOther(user.getId(), newValue)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, conflictMessage);
         }
+        Optional<UserIdentifier> existingTarget = userIdentifierRepository.findById(newValue);
+        if (existingTarget.isPresent() && !existingTarget.get().getUser().getId().equals(user.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, conflictMessage);
+        }
         if (oldValue != null) {
-            userIdentifierRepository.findById(oldValue).ifPresent(existing -> {
-                userIdentifierRepository.delete(existing);
-                userIdentifierRepository.flush();
-            });
+            int occurrences = (oldValue.equals(user.getUsername()) ? 1 : 0)
+                    + (oldValue.equals(user.getEmail()) ? 1 : 0)
+                    + (oldValue.equals(user.getPhone()) ? 1 : 0);
+            if (occurrences <= 1) {
+                userIdentifierRepository.findById(oldValue).ifPresent(existing -> {
+                    userIdentifierRepository.delete(existing);
+                    userIdentifierRepository.flush();
+                });
+            }
+        }
+        if (userIdentifierRepository.findById(newValue).isPresent()) {
+            return;
         }
         try {
             userIdentifierRepository.saveAndFlush(new UserIdentifier(newValue, user));

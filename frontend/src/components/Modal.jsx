@@ -16,12 +16,10 @@ function Modal({ title, subtitle, onClose, dismissible = true, children }) {
   const subtitleId = useId();
   const modalRef = useRef(null);
   const onCloseRef = useRef(onClose);
-  const dismissibleRef = useRef(dismissible);
 
   useEffect(() => {
     onCloseRef.current = onClose;
-    dismissibleRef.current = dismissible;
-  }, [onClose, dismissible]);
+  }, [onClose]);
 
   useEffect(() => {
     const previousFocus =
@@ -36,10 +34,8 @@ function Modal({ title, subtitle, onClose, dismissible = true, children }) {
 
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
-        if (dismissibleRef.current) {
-          e.preventDefault();
-          onCloseRef.current();
-        }
+        e.preventDefault();
+        onCloseRef.current();
         return;
       }
 

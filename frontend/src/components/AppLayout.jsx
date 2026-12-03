@@ -42,6 +42,10 @@ function AppLayout({ user, userError = "", onRetryUser, wide = false, children }
   }, [menuOpen]);
 
   const openMenuAt = (index) => {
+    if (menuOpen) {
+      menuItemRefs.current[index]?.focus();
+      return;
+    }
     pendingFocusIdxRef.current = index;
     setMenuOpen(true);
   };

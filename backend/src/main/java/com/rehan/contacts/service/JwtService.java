@@ -16,6 +16,8 @@ import java.util.Date;
 public class JwtService {
 
     private static final Logger log = LoggerFactory.getLogger(JwtService.class);
+    private static final String TOKEN_FORMAT_CLAIM = "typ";
+    private static final String TOKEN_FORMAT_UID = "uid";
 
     private final SecretKey key;
     private final long expirationMs;
@@ -35,6 +37,7 @@ public class JwtService {
         Date now = new Date();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
+                .claim(TOKEN_FORMAT_CLAIM, TOKEN_FORMAT_UID)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMs))
                 .signWith(key)
@@ -42,7 +45,12 @@ public class JwtService {
     }
 
     public Long extractUserId(String token) {
-        String subject = getClaims(token).getSubject();
+        Claims claims = getClaims(token);
+        String format = claims.get(TOKEN_FORMAT_CLAIM, String.class);
+        if (!TOKEN_FORMAT_UID.equals(format)) {
+            throw new IllegalArgumentException("Unsupported token format");
+        }
+        String subject = claims.getSubject();
         if (subject == null) {
             throw new IllegalArgumentException("Missing token subject");
         }

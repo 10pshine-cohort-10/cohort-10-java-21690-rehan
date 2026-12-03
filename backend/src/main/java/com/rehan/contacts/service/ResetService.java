@@ -5,7 +5,6 @@ import com.rehan.contacts.dto.ResetRequest;
 import com.rehan.contacts.dto.VerifyRequest;
 import com.rehan.contacts.entity.ResetCode;
 import com.rehan.contacts.entity.User;
-import com.rehan.contacts.exception.ResendWaitException;
 import com.rehan.contacts.repository.ResetCodeRepository;
 import com.rehan.contacts.repository.UserRepository;
 import org.slf4j.Logger;
@@ -15,11 +14,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -56,11 +55,20 @@ public class ResetService {
 
     @Transactional
     public void requestReset(ResetRequest req) {
-        User matched = findUser(req.identifier());
-        User user = userRepository.findByIdForUpdate(matched.getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        Optional<User> matchedOpt = identifierService.findByIdentifier(req.identifier().trim());
+        if (matchedOpt.isEmpty()) {
+            log.info("Reset request ignored: no matching account");
+            return;
+        }
+        Optional<User> lockedOpt = userRepository.findByIdForUpdate(matchedOpt.get().getId());
+        if (lockedOpt.isEmpty()) {
+            log.info("Reset request ignored: account removed before lock");
+            return;
+        }
+        User user = lockedOpt.get();
         if (!user.isVerified()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your account first");
+            log.info("Reset request ignored: unverified user id {}", user.getId());
+            return;
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -72,8 +80,8 @@ public class ResetService {
             ResetCode last = lastOpt.get();
             LocalDateTime allowedAt = last.getCreatedAt().plusSeconds(RESEND_WAIT_SECONDS);
             if (allowedAt.isAfter(now)) {
-                long millis = Duration.between(now, allowedAt).toMillis();
-                throw new ResendWaitException((int) Math.ceil(millis / 1000.0));
+                log.info("Reset request throttled (resend wait) for user id {}", user.getId());
+                return;
             }
 
             LocalDateTime prevStart = last.getWindowStartedAt() != null
@@ -83,10 +91,8 @@ public class ResetService {
 
             if (prevStart.plusMinutes(WINDOW_MINUTES).isAfter(now)) {
                 if (prevCount >= MAX_REQUESTS_PER_WINDOW) {
-                    throw new ResponseStatusException(
-                            HttpStatus.TOO_MANY_REQUESTS,
-                            "Too many reset requests. Try again later"
-                    );
+                    log.info("Reset request throttled (hourly limit) for user id {}", user.getId());
+                    return;
                 }
                 requestCount = prevCount + 1;
                 windowStartedAt = prevStart;
@@ -110,10 +116,7 @@ public class ResetService {
             resetCodeDeliveryService.sendResetCode(user, code);
         } catch (RuntimeException ex) {
             log.error("Failed to deliver reset code for user id {}", user.getId(), ex);
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Could not send reset code. Please try again"
-            );
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
         }
     }
 

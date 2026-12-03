@@ -136,7 +136,8 @@
   flex-direction: column;
   gap: 9px;
   padding: 12px 14px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .filter-tabs {

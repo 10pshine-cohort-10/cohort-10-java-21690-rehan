@@ -118,6 +118,7 @@ function CreateContactModal({ onClose, onCreated }) {
             placeholder="First name"
             maxLength={100}
             value={form.firstName}
+            disabled={loading}
             onChange={handleChange}
           />
           <TextField
@@ -126,6 +127,7 @@ function CreateContactModal({ onClose, onCreated }) {
             placeholder="Last name"
             maxLength={100}
             value={form.lastName}
+            disabled={loading}
             onChange={handleChange}
           />
         </div>
@@ -137,6 +139,7 @@ function CreateContactModal({ onClose, onCreated }) {
             placeholder="e.g. Acme Corp"
             maxLength={120}
             value={form.company}
+            disabled={loading}
             onChange={handleChange}
           />
           <TextField
@@ -145,6 +148,7 @@ function CreateContactModal({ onClose, onCreated }) {
             placeholder="e.g. Product Manager"
             maxLength={150}
             value={form.title}
+            disabled={loading}
             onChange={handleChange}
           />
         </div>
@@ -155,6 +159,7 @@ function CreateContactModal({ onClose, onCreated }) {
             <button
               type="button"
               className="btn-link contact-add-link"
+              disabled={loading}
               onClick={() => setEmails((prev) => [...prev, { label: "WORK", email: "" }])}
             >
               + Add email
@@ -166,6 +171,7 @@ function CreateContactModal({ onClose, onCreated }) {
                 className="contact-label-select"
                 aria-label="Email label"
                 value={row.label}
+                disabled={loading}
                 onChange={(e) => updateEmail(idx, "label", e.target.value)}
               >
                 {EMAIL_LABELS.map((opt) => (
@@ -180,11 +186,13 @@ function CreateContactModal({ onClose, onCreated }) {
                 placeholder="name@company.com"
                 maxLength={255}
                 value={row.email}
+                disabled={loading}
                 onChange={(e) => updateEmail(idx, "email", e.target.value)}
               />
               <button
                 type="button"
                 className="contact-remove-btn"
+                disabled={loading}
                 onClick={() => removeEmail(idx)}
                 aria-label="Remove email"
               >
@@ -200,6 +208,7 @@ function CreateContactModal({ onClose, onCreated }) {
             <button
               type="button"
               className="btn-link contact-add-link"
+              disabled={loading}
               onClick={() => setPhones((prev) => [...prev, { label: "WORK", phone: "" }])}
             >
               + Add phone
@@ -211,6 +220,7 @@ function CreateContactModal({ onClose, onCreated }) {
                 className="contact-label-select"
                 aria-label="Phone label"
                 value={row.label}
+                disabled={loading}
                 onChange={(e) => updatePhone(idx, "label", e.target.value)}
               >
                 {PHONE_LABELS.map((opt) => (
@@ -226,11 +236,13 @@ function CreateContactModal({ onClose, onCreated }) {
                 placeholder="+1 415 555 0100"
                 maxLength={30}
                 value={row.phone}
+                disabled={loading}
                 onChange={(e) => updatePhone(idx, "phone", e.target.value)}
               />
               <button
                 type="button"
                 className="contact-remove-btn"
+                disabled={loading}
                 onClick={() => removePhone(idx)}
                 aria-label="Remove phone"
               >
