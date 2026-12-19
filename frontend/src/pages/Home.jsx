@@ -4,6 +4,8 @@ import AppLayout from "../components/AppLayout";
 import CompanySelect from "../components/CompanySelect";
 import ContactDetailsModal from "../components/ContactDetailsModal";
 import CreateContactModal from "../components/CreateContactModal";
+import DeleteContactModal from "../components/DeleteContactModal";
+import EditContactModal from "../components/EditContactModal";
 import Icon from "../components/Icon";
 import { getMe } from "../services/authService";
 import { getCompanies, getContacts } from "../services/contactService";
@@ -103,6 +105,12 @@ function Home() {
   const [showCreate, setShowCreate] = useState(false);
   const [createSession, setCreateSession] = useState(0);
   const createSessionRef = useRef(0);
+  const [editingContact, setEditingContact] = useState(null);
+  const [editSession, setEditSession] = useState(0);
+  const editSessionRef = useRef(0);
+  const [deletingContact, setDeletingContact] = useState(null);
+  const [deleteSession, setDeleteSession] = useState(0);
+  const deleteSessionRef = useRef(0);
 
   useEffect(() => {
     setSearchParamsRef.current = setSearchParams;
@@ -380,6 +388,49 @@ function Home() {
     setTries((prev) => prev + 1);
   };
 
+  const openEditModal = (contact) => {
+    const nextSession = editSessionRef.current + 1;
+    editSessionRef.current = nextSession;
+    setEditSession(nextSession);
+    setEditingContact(contact);
+  };
+
+  const closeEditModal = () => {
+    editSessionRef.current += 1;
+    setEditingContact(null);
+  };
+
+  const handleUpdated = (sessionId) => {
+    if (editSessionRef.current === sessionId) {
+      setEditingContact(null);
+    }
+    setError("");
+    setTries((prev) => prev + 1);
+  };
+
+  const openDeleteModal = (contact) => {
+    const nextSession = deleteSessionRef.current + 1;
+    deleteSessionRef.current = nextSession;
+    setDeleteSession(nextSession);
+    setDeletingContact(contact);
+  };
+
+  const closeDeleteModal = () => {
+    deleteSessionRef.current += 1;
+    setDeletingContact(null);
+  };
+
+  const handleDeleted = (sessionId, deletedId) => {
+    if (deleteSessionRef.current === sessionId) {
+      setDeletingContact(null);
+    }
+    if (selectedId === deletedId) {
+      setSelectedId(null);
+    }
+    setError("");
+    setTries((prev) => prev + 1);
+  };
+
   const handleFilterBodyClick = (e) => {
     if (
       e.target.closest(
@@ -624,7 +675,7 @@ function Home() {
                     <th>Email</th>
                     <th>Phone</th>
                     <th>Added</th>
-                    <th className="contacts-col-action">Details</th>
+                    <th className="contacts-col-action">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -690,16 +741,32 @@ function Home() {
                           <td className="mono contact-meta-cell">{mainPhone}</td>
                           <td className="mono contact-date-cell">{formatDate(contact.createdAt)}</td>
                           <td className="contacts-col-action">
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedId(contact.id);
-                              }}
-                            >
-                              View
-                            </button>
+                            <div className="contacts-row-actions">
+                              <button
+                                type="button"
+                                className="contact-row-icon-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditModal(contact);
+                                }}
+                                aria-label={`Edit ${displayName(contact)}`}
+                                title="Edit contact"
+                              >
+                                <Icon name="edit" />
+                              </button>
+                              <button
+                                type="button"
+                                className="contact-row-icon-btn contact-row-icon-danger"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openDeleteModal(contact);
+                                }}
+                                aria-label={`Delete ${displayName(contact)}`}
+                                title="Delete contact"
+                              >
+                                <Icon name="trash" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -759,6 +826,25 @@ function Home() {
         <CreateContactModal
           onClose={closeCreateModal}
           onCreated={() => handleCreated(createSession)}
+        />
+      )}
+
+      {editingContact !== null && (
+        <EditContactModal
+          key={editSession}
+          contactId={editingContact.id}
+          initialContact={editingContact}
+          onClose={closeEditModal}
+          onUpdated={() => handleUpdated(editSession)}
+        />
+      )}
+
+      {deletingContact !== null && (
+        <DeleteContactModal
+          key={deleteSession}
+          contact={deletingContact}
+          onClose={closeDeleteModal}
+          onDeleted={(deletedId) => handleDeleted(deleteSession, deletedId)}
         />
       )}
     </AppLayout>
