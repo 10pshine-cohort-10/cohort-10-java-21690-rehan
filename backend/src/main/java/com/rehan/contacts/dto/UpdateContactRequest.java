@@ -20,11 +20,9 @@ public record UpdateContactRequest(
         String title,
 
         @Valid
-        @Size(max = 50, message = "Too many emails")
         List<@NotNull(message = "Email entry is required") ContactEmailRequest> emails,
 
         @Valid
-        @Size(max = 50, message = "Too many phones")
         List<@NotNull(message = "Phone entry is required") ContactPhoneRequest> phones
 ) {
 }

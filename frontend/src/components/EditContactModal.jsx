@@ -7,12 +7,11 @@ import { removeToken } from "../utils/token";
 
 const EMAIL_LABELS = ["WORK", "PERSONAL", "OTHER"];
 const PHONE_LABELS = ["WORK", "HOME", "PERSONAL", "OTHER"];
-const MAX_ITEMS = 50;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^\+?[0-9][0-9\s\-()]{5,18}[0-9]$/;
+const PHONE_RE = /^\+?[0-9][0-9\s\-()]*[0-9]$/;
 
 function isValidPhone(value) {
-  if (!PHONE_RE.test(value)) return false;
+  if (value.length > 30 || !PHONE_RE.test(value)) return false;
   const digits = value.replace(/\D/g, "").length;
   return digits >= 7 && digits <= 15;
 }
@@ -145,14 +144,12 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
   };
 
   const addEmail = () => {
-    if (emails.length >= MAX_ITEMS) return;
     dirtyRef.current = true;
     setError("");
     setEmails((prev) => [...prev, { label: "WORK", email: "" }]);
   };
 
   const addPhone = () => {
-    if (phones.length >= MAX_ITEMS) return;
     dirtyRef.current = true;
     setError("");
     setPhones((prev) => [...prev, { label: "WORK", phone: "" }]);
@@ -190,16 +187,6 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
 
     if (!firstName && !lastName && !company && !title && cleanEmails.length === 0 && cleanPhones.length === 0) {
       setError("Enter at least a name, company, title, email, or phone");
-      return;
-    }
-
-    if (cleanEmails.length > MAX_ITEMS) {
-      setError("Too many emails");
-      return;
-    }
-
-    if (cleanPhones.length > MAX_ITEMS) {
-      setError("Too many phones");
       return;
     }
 
@@ -325,7 +312,7 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
               <button
                 type="button"
                 className="btn-link contact-add-link"
-                disabled={saving || emails.length >= MAX_ITEMS}
+                disabled={saving}
                 onClick={addEmail}
               >
                 + Add email
@@ -375,7 +362,7 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
               <button
                 type="button"
                 className="btn-link contact-add-link"
-                disabled={saving || phones.length >= MAX_ITEMS}
+                disabled={saving}
                 onClick={addPhone}
               >
                 + Add phone
