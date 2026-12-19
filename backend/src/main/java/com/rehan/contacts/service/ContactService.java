@@ -7,6 +7,7 @@ import com.rehan.contacts.dto.ContactPhoneResponse;
 import com.rehan.contacts.dto.ContactResponse;
 import com.rehan.contacts.dto.CreateContactRequest;
 import com.rehan.contacts.dto.PageResponse;
+import com.rehan.contacts.dto.UpdateContactRequest;
 import com.rehan.contacts.entity.Contact;
 import com.rehan.contacts.entity.ContactEmail;
 import com.rehan.contacts.entity.ContactPhone;
@@ -91,22 +92,73 @@ public class ContactService {
 
     @Transactional(readOnly = true)
     public ContactResponse getOne(Long userId, Long id) {
-        User user = findUser(userId);
-        Contact contact = contactRepository.findByIdAndUser(id, user)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Contact not found"));
+        Contact contact = findOwnedContact(userId, id);
         return toResponse(contact);
     }
 
     @Transactional
     public ContactResponse create(Long userId, CreateContactRequest req) {
         User user = findUser(userId);
+        Contact contact = new Contact();
+        contact.setUser(user);
+        applyDetails(
+                contact,
+                req.firstName(),
+                req.lastName(),
+                req.company(),
+                req.title(),
+                req.emails(),
+                req.phones()
+        );
+        Contact saved = contactRepository.saveAndFlush(contact);
+        return toResponse(saved);
+    }
 
-        String firstName = blankToNull(req.firstName());
-        String lastName = blankToNull(req.lastName());
-        String company = blankToNull(req.company());
-        String title = blankToNull(req.title());
-        List<ContactEmailRequest> emailReqs = req.emails() != null ? req.emails() : List.of();
-        List<ContactPhoneRequest> phoneReqs = req.phones() != null ? req.phones() : List.of();
+    @Transactional
+    public ContactResponse update(Long userId, Long id, UpdateContactRequest req) {
+        Contact contact = findOwnedContact(userId, id);
+        applyDetails(
+                contact,
+                req.firstName(),
+                req.lastName(),
+                req.company(),
+                req.title(),
+                req.emails(),
+                req.phones()
+        );
+        Contact saved = contactRepository.saveAndFlush(contact);
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public void delete(Long userId, Long id) {
+        Contact contact = findOwnedContact(userId, id);
+        contactRepository.delete(contact);
+        contactRepository.flush();
+    }
+
+    private Contact findOwnedContact(Long userId, Long id) {
+        if (id == null || id <= 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Contact not found");
+        }
+        User user = findUser(userId);
+        return contactRepository.findByIdAndUser(id, user)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Contact not found"));
+    }
+
+    private void applyDetails(Contact contact,
+                              String rawFirstName,
+                              String rawLastName,
+                              String rawCompany,
+                              String rawTitle,
+                              List<ContactEmailRequest> rawEmails,
+                              List<ContactPhoneRequest> rawPhones) {
+        String firstName = blankToNull(rawFirstName);
+        String lastName = blankToNull(rawLastName);
+        String company = blankToNull(rawCompany);
+        String title = blankToNull(rawTitle);
+        List<ContactEmailRequest> emailReqs = rawEmails != null ? rawEmails : List.of();
+        List<ContactPhoneRequest> phoneReqs = rawPhones != null ? rawPhones : List.of();
 
         if (firstName == null && lastName == null && company == null && title == null
                 && emailReqs.isEmpty() && phoneReqs.isEmpty()) {
@@ -116,21 +168,22 @@ public class ContactService {
             );
         }
 
-        Contact contact = new Contact();
-        contact.setUser(user);
-        contact.setFirstName(firstName);
-        contact.setLastName(lastName);
-        contact.setCompany(company);
-        contact.setTitle(title);
-
+        List<ContactEmail> nextEmails = new ArrayList<>(emailReqs.size());
         for (ContactEmailRequest item : emailReqs) {
+            if (item == null || item.email() == null || item.email().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email is required");
+            }
             ContactEmail ce = new ContactEmail();
             ce.setLabel(item.label() != null ? item.label() : EmailLabel.OTHER);
             ce.setEmail(item.email().trim());
-            contact.addEmail(ce);
+            nextEmails.add(ce);
         }
 
+        List<ContactPhone> nextPhones = new ArrayList<>(phoneReqs.size());
         for (ContactPhoneRequest item : phoneReqs) {
+            if (item == null || item.phone() == null || item.phone().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number is required");
+            }
             String phone = item.phone().trim();
             long digits = phone.chars().filter(Character::isDigit).count();
             if (digits < 7 || digits > 15) {
@@ -139,11 +192,15 @@ public class ContactService {
             ContactPhone cp = new ContactPhone();
             cp.setLabel(item.label() != null ? item.label() : PhoneLabel.OTHER);
             cp.setPhone(phone);
-            contact.addPhone(cp);
+            nextPhones.add(cp);
         }
 
-        Contact saved = contactRepository.save(contact);
-        return toResponse(saved);
+        contact.setFirstName(firstName);
+        contact.setLastName(lastName);
+        contact.setCompany(company);
+        contact.setTitle(title);
+        contact.setEmails(nextEmails);
+        contact.setPhones(nextPhones);
     }
 
     private Specification<Contact> buildSpec(User user,
