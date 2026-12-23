@@ -4,6 +4,15 @@ import "./Modal.css";
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const modalStack = [];
+let modalSeq = 0;
+let openModalCount = 0;
+let savedBodyOverflow = "";
+let pendingBackTimer = null;
+let pendingBackModalId = null;
+let pendingProgrammaticBacks = 0;
+let popListenerAttached = false;
+
 function getFocusableElements(container) {
   if (!container) return [];
   return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
@@ -11,21 +20,144 @@ function getFocusableElements(container) {
   );
 }
 
-function Modal({ title, subtitle, onClose, dismissible = true, children }) {
+function getBaseHistoryState() {
+  const state = window.history.state;
+  return state && typeof state === "object" ? state : {};
+}
+
+function syncPopListener() {
+  const needed = modalStack.length > 0 || pendingProgrammaticBacks > 0;
+  if (needed && !popListenerAttached) {
+    window.addEventListener("popstate", handleWindowPopState);
+    popListenerAttached = true;
+  } else if (!needed && popListenerAttached) {
+    window.removeEventListener("popstate", handleWindowPopState);
+    popListenerAttached = false;
+  }
+}
+
+function handleWindowPopState() {
+  if (pendingProgrammaticBacks > 0) {
+    pendingProgrammaticBacks -= 1;
+    const top = modalStack[modalStack.length - 1];
+    if (top && window.history.state?.__cmsModalId !== top.id) {
+      const guardState = { ...getBaseHistoryState(), __cmsModalId: top.id };
+      window.history.pushState(guardState, "", top.url);
+    }
+    syncPopListener();
+    return;
+  }
+
+  const top = modalStack[modalStack.length - 1];
+  if (!top) {
+    syncPopListener();
+    return;
+  }
+  if (window.history.state?.__cmsModalId === top.id) return;
+
+  if (!top.dismissibleRef.current) {
+    const guardState = { ...getBaseHistoryState(), __cmsModalId: top.id };
+    window.history.pushState(guardState, "", top.url);
+    return;
+  }
+
+  top.closedByPop = true;
+  top.onCloseRef.current();
+}
+
+function Modal({
+  title,
+  subtitle,
+  onClose,
+  dismissible = true,
+  className = "",
+  labelledBy,
+  children,
+}) {
   const titleId = useId();
   const subtitleId = useId();
   const modalRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const dismissibleRef = useRef(dismissible);
 
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    dismissibleRef.current = dismissible;
+  }, [onClose, dismissible]);
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (openModalCount === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    openModalCount += 1;
+
     return () => {
-      document.body.style.overflow = previousOverflow;
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) {
+        document.body.style.overflow = savedBodyOverflow;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const modalId = ++modalSeq;
+    const entryUrl = window.location.href;
+    const entry = {
+      id: modalId,
+      url: entryUrl,
+      closedByPop: false,
+      onCloseRef,
+      dismissibleRef,
+    };
+
+    const reusingSentinel =
+      pendingBackTimer !== null &&
+      window.history.state?.__cmsModalId === pendingBackModalId &&
+      window.location.href === entryUrl;
+
+    if (pendingBackTimer !== null) {
+      window.clearTimeout(pendingBackTimer);
+      pendingBackTimer = null;
+      pendingBackModalId = null;
+    }
+
+    const nextState = { ...getBaseHistoryState(), __cmsModalId: modalId };
+    if (reusingSentinel) {
+      window.history.replaceState(nextState, "", entryUrl);
+    } else {
+      window.history.pushState(nextState, "", entryUrl);
+    }
+
+    modalStack.push(entry);
+    syncPopListener();
+
+    return () => {
+      const idx = modalStack.lastIndexOf(entry);
+      if (idx !== -1) {
+        modalStack.splice(idx, 1);
+      }
+
+      if (
+        !entry.closedByPop &&
+        window.history.state?.__cmsModalId === modalId &&
+        window.location.href === entryUrl
+      ) {
+        pendingBackModalId = modalId;
+        pendingBackTimer = window.setTimeout(() => {
+          pendingBackTimer = null;
+          pendingBackModalId = null;
+          if (
+            window.history.state?.__cmsModalId === modalId &&
+            window.location.href === entryUrl
+          ) {
+            pendingProgrammaticBacks += 1;
+            syncPopListener();
+            window.history.back();
+          }
+        }, 0);
+      }
+      syncPopListener();
     };
   }, []);
 
@@ -84,6 +216,9 @@ function Modal({ title, subtitle, onClose, dismissible = true, children }) {
     };
   }, []);
 
+  const hasTitle = title !== undefined && title !== null && title !== "";
+  const headingId = labelledBy || (hasTitle ? titleId : undefined);
+
   return (
     <div
       className="modal-backdrop"
@@ -91,10 +226,10 @@ function Modal({ title, subtitle, onClose, dismissible = true, children }) {
     >
       <div
         ref={modalRef}
-        className="modal"
+        className={`modal ${className}`.trim()}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby={headingId}
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
@@ -107,7 +242,7 @@ function Modal({ title, subtitle, onClose, dismissible = true, children }) {
         >
           ×
         </button>
-        <h3 id={titleId}>{title}</h3>
+        {hasTitle && <h3 id={titleId}>{title}</h3>}
         {subtitle && (
           <p id={subtitleId} className="modal-sub">
             {subtitle}
