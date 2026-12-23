@@ -269,11 +269,20 @@ function CreateContactModal({ onClose, onCreated }) {
 
         {error && <p className="error">{error}</p>}
 
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={handleClose} disabled={loading}>
+        <div className="contact-modal-footer">
+          <button
+            type="button"
+            className="contact-capsule-btn contact-capsule-btn-secondary"
+            onClick={handleClose}
+            disabled={loading}
+          >
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          <button
+            type="submit"
+            className="contact-capsule-btn contact-capsule-btn-primary"
+            disabled={loading}
+          >
             {loading ? (
               <>
                 <span className="spinner" /> Saving...

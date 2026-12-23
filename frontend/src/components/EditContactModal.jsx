@@ -63,6 +63,8 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
   const [emails, setEmails] = useState(seed.emails);
   const [phones, setPhones] = useState(seed.phones);
   const [error, setError] = useState("");
+  const [savedNotice, setSavedNotice] = useState("");
+  const [hasSaved, setHasSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [tries, setTries] = useState(0);
 
@@ -75,11 +77,16 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
   const mountedRef = useRef(true);
   const savingRef = useRef(false);
   const dirtyRef = useRef(false);
+  const noticeTimerRef = useRef(null);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -125,52 +132,57 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
     setTries((prev) => prev + 1);
   };
 
+  const clearNotices = () => {
+    setError("");
+    setSavedNotice("");
+  };
+
   const handleChange = (e) => {
     dirtyRef.current = true;
-    setError("");
+    clearNotices();
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
   const updateEmail = (idx, key, value) => {
     dirtyRef.current = true;
-    setError("");
+    clearNotices();
     setEmails((prev) => prev.map((row, i) => (i === idx ? { ...row, [key]: value } : row)));
   };
 
   const updatePhone = (idx, key, value) => {
     dirtyRef.current = true;
-    setError("");
+    clearNotices();
     setPhones((prev) => prev.map((row, i) => (i === idx ? { ...row, [key]: value } : row)));
   };
 
   const addEmail = () => {
     dirtyRef.current = true;
-    setError("");
+    clearNotices();
     setEmails((prev) => [...prev, { label: "WORK", email: "" }]);
   };
 
   const addPhone = () => {
     dirtyRef.current = true;
-    setError("");
+    clearNotices();
     setPhones((prev) => [...prev, { label: "WORK", phone: "" }]);
   };
 
   const removeEmail = (idx) => {
     dirtyRef.current = true;
-    setError("");
+    clearNotices();
     setEmails((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ label: "WORK", email: "" }]));
   };
 
   const removePhone = (idx) => {
     dirtyRef.current = true;
-    setError("");
+    clearNotices();
     setPhones((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ label: "WORK", phone: "" }]));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving || savingRef.current) return;
-    setError("");
+    clearNotices();
 
     const firstName = form.firstName.trim();
     const lastName = form.lastName.trim();
@@ -216,6 +228,22 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
         phones: cleanPhones,
       });
       if (!mountedRef.current) return;
+      const saved = toInitialForm(res.data);
+      setForm(saved.form);
+      setEmails(saved.emails);
+      setPhones(saved.phones);
+      dirtyRef.current = false;
+      setHasSaved(true);
+      setSavedNotice("Changes saved");
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      noticeTimerRef.current = window.setTimeout(() => {
+        noticeTimerRef.current = null;
+        if (mountedRef.current) {
+          setSavedNotice("");
+        }
+      }, 2400);
       onUpdated(res.data);
     } catch (err) {
       if (!mountedRef.current) return;
@@ -407,6 +435,7 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
             ))}
           </div>
 
+          {savedNotice && <p className="success" role="status">{savedNotice}</p>}
           {error && <p className="error" role="alert">{error}</p>}
 
           <div className="contact-modal-footer">
@@ -416,7 +445,7 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
               onClick={handleClose}
               disabled={saving}
             >
-              Cancel
+              {hasSaved ? "Close" : "Cancel"}
             </button>
             <button
               type="submit"
