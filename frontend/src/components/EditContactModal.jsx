@@ -77,6 +77,7 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
   const mountedRef = useRef(true);
   const savingRef = useRef(false);
   const dirtyRef = useRef(false);
+  const loadGenRef = useRef(0);
   const noticeTimerRef = useRef(null);
 
   useEffect(() => {
@@ -92,10 +93,11 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
 
   useEffect(() => {
     let active = true;
+    const gen = ++loadGenRef.current;
 
     getContact(contactId)
       .then((res) => {
-        if (!active || !mountedRef.current) return;
+        if (!active || !mountedRef.current || loadGenRef.current !== gen) return;
         if (!dirtyRef.current) {
           const next = toInitialForm(res.data);
           setForm(next.form);
@@ -105,7 +107,7 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
         setFetchState({ key: requestKey, error: "" });
       })
       .catch((err) => {
-        if (!active || !mountedRef.current) return;
+        if (!active || !mountedRef.current || loadGenRef.current !== gen) return;
         const status = err.response?.status;
         if (status === 401 || status === 403) {
           removeToken();
@@ -228,10 +230,12 @@ function EditContactModal({ contactId, initialContact = null, onClose, onUpdated
         phones: cleanPhones,
       });
       if (!mountedRef.current) return;
+      loadGenRef.current += 1;
       const saved = toInitialForm(res.data);
       setForm(saved.form);
       setEmails(saved.emails);
       setPhones(saved.phones);
+      setFetchState({ key: requestKey, error: "" });
       dirtyRef.current = false;
       setHasSaved(true);
       setSavedNotice("Changes saved");

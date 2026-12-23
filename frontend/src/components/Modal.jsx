@@ -10,6 +10,8 @@ let openModalCount = 0;
 let savedBodyOverflow = "";
 let pendingBackTimer = null;
 let pendingBackModalId = null;
+let pendingProgrammaticBacks = 0;
+let popListenerAttached = false;
 
 function getFocusableElements(container) {
   if (!container) return [];
@@ -21,6 +23,46 @@ function getFocusableElements(container) {
 function getBaseHistoryState() {
   const state = window.history.state;
   return state && typeof state === "object" ? state : {};
+}
+
+function syncPopListener() {
+  const needed = modalStack.length > 0 || pendingProgrammaticBacks > 0;
+  if (needed && !popListenerAttached) {
+    window.addEventListener("popstate", handleWindowPopState);
+    popListenerAttached = true;
+  } else if (!needed && popListenerAttached) {
+    window.removeEventListener("popstate", handleWindowPopState);
+    popListenerAttached = false;
+  }
+}
+
+function handleWindowPopState() {
+  if (pendingProgrammaticBacks > 0) {
+    pendingProgrammaticBacks -= 1;
+    const top = modalStack[modalStack.length - 1];
+    if (top && window.history.state?.__cmsModalId !== top.id) {
+      const guardState = { ...getBaseHistoryState(), __cmsModalId: top.id };
+      window.history.pushState(guardState, "", top.url);
+    }
+    syncPopListener();
+    return;
+  }
+
+  const top = modalStack[modalStack.length - 1];
+  if (!top) {
+    syncPopListener();
+    return;
+  }
+  if (window.history.state?.__cmsModalId === top.id) return;
+
+  if (!top.dismissibleRef.current) {
+    const guardState = { ...getBaseHistoryState(), __cmsModalId: top.id };
+    window.history.pushState(guardState, "", top.url);
+    return;
+  }
+
+  top.closedByPop = true;
+  top.onCloseRef.current();
 }
 
 function Modal({
@@ -88,25 +130,9 @@ function Modal({
     }
 
     modalStack.push(entry);
-
-    const handlePopState = () => {
-      if (modalStack[modalStack.length - 1] !== entry) return;
-      if (window.history.state?.__cmsModalId === entry.id) return;
-
-      if (!entry.dismissibleRef.current) {
-        const guardState = { ...getBaseHistoryState(), __cmsModalId: entry.id };
-        window.history.pushState(guardState, "", entry.url);
-        return;
-      }
-
-      entry.closedByPop = true;
-      entry.onCloseRef.current();
-    };
-
-    window.addEventListener("popstate", handlePopState);
+    syncPopListener();
 
     return () => {
-      window.removeEventListener("popstate", handlePopState);
       const idx = modalStack.lastIndexOf(entry);
       if (idx !== -1) {
         modalStack.splice(idx, 1);
@@ -125,10 +151,13 @@ function Modal({
             window.history.state?.__cmsModalId === modalId &&
             window.location.href === entryUrl
           ) {
+            pendingProgrammaticBacks += 1;
+            syncPopListener();
             window.history.back();
           }
         }, 0);
       }
+      syncPopListener();
     };
   }, []);
 
