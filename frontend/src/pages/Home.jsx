@@ -400,10 +400,7 @@ function Home() {
     setEditingContact(null);
   };
 
-  const handleUpdated = (sessionId) => {
-    if (editSessionRef.current === sessionId) {
-      setEditingContact(null);
-    }
+  const handleUpdated = () => {
     setError("");
     setTries((prev) => prev + 1);
   };
@@ -444,6 +441,9 @@ function Home() {
 
   const contacts = data?.content || [];
   const visibleContacts = pageSize ? contacts.slice(0, pageSize) : contacts;
+  const selectedContact = selectedId !== null
+    ? contacts.find((item) => item.id === selectedId) || null
+    : null;
   const totalElements = data?.totalElements || 0;
   const totalPages = Math.max(1, data?.totalPages || 0);
   const currentPage = data?.page || 0;
@@ -817,8 +817,18 @@ function Home() {
 
       {selectedId !== null && (
         <ContactDetailsModal
+          key={selectedId}
           contactId={selectedId}
+          initialContact={selectedContact}
           onClose={() => setSelectedId(null)}
+          onEdit={(contact) => {
+            setSelectedId(null);
+            openEditModal(contact);
+          }}
+          onDelete={(contact) => {
+            setSelectedId(null);
+            openDeleteModal(contact);
+          }}
         />
       )}
 
@@ -835,7 +845,7 @@ function Home() {
           contactId={editingContact.id}
           initialContact={editingContact}
           onClose={closeEditModal}
-          onUpdated={() => handleUpdated(editSession)}
+          onUpdated={handleUpdated}
         />
       )}
 

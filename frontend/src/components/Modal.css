@@ -7,8 +7,7 @@
   justify-content: center;
   padding: 18px;
   background: var(--backdrop);
-  backdrop-filter: blur(6px);
-  animation: modalFade 0.16s ease-out;
+  animation: modalFade 0.1s ease-out;
 }
 
 .modal {
@@ -22,7 +21,7 @@
   border: 1px solid var(--bd);
   background: var(--card-bg);
   box-shadow: var(--sh-lg);
-  animation: modalPop 0.22s var(--ease-spring);
+  animation: modalPop 0.14s var(--ease-spring);
 }
 
 .modal:focus {
