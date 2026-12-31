@@ -32,6 +32,10 @@ public class User {
     @Column(nullable = false)
     private boolean verified = false;
 
+    private Long pendingRegistrationCodeId;
+
+    private Long pendingEmailCodeId;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -70,6 +74,16 @@ public class User {
 
     public boolean isVerified() { return verified; }
     public void setVerified(boolean verified) { this.verified = verified; }
+
+    public Long getPendingRegistrationCodeId() { return pendingRegistrationCodeId; }
+    public void setPendingRegistrationCodeId(Long pendingRegistrationCodeId) {
+        this.pendingRegistrationCodeId = pendingRegistrationCodeId;
+    }
+
+    public Long getPendingEmailCodeId() { return pendingEmailCodeId; }
+    public void setPendingEmailCodeId(Long pendingEmailCodeId) {
+        this.pendingEmailCodeId = pendingEmailCodeId;
+    }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

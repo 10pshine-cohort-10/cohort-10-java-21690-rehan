@@ -17,5 +17,5 @@ public interface VerificationCodeRepository extends JpaRepository<VerificationCo
 
     void deleteByUser(User user);
 
-    void deleteByUserAndIdNot(User user, Long id);
+    void deleteByUserAndIdLessThan(User user, Long id);
 }
