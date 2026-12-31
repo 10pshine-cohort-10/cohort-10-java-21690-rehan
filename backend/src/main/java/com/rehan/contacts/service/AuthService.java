@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -43,17 +44,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final IdentifierService identifierService;
+    private final CodeDeliveryService codeDeliveryService;
 
     public AuthService(UserRepository userRepository,
                        VerificationCodeRepository codeRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
-                       IdentifierService identifierService) {
+                       IdentifierService identifierService,
+                       CodeDeliveryService codeDeliveryService) {
         this.userRepository = userRepository;
         this.codeRepository = codeRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.identifierService = identifierService;
+        this.codeDeliveryService = codeDeliveryService;
     }
 
     public void register(RegisterRequest req) {
@@ -108,6 +112,7 @@ public class AuthService {
         }
 
         createCode(user);
+        log.info("User registered: userId={}", user.getId());
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -127,12 +132,14 @@ public class AuthService {
         if (!passwordEncoder.matches(req.code(), saved.getCode())) {
             saved.setAttempts(saved.getAttempts() + 1);
             codeRepository.save(saved);
+            log.warn("Verification failed (wrong code): userId={}, attempts={}", user.getId(), saved.getAttempts());
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Wrong code");
         }
 
         user.setVerified(true);
         userRepository.save(user);
         codeRepository.deleteByUser(user);
+        log.info("User verified: userId={}", user.getId());
     }
 
     @Transactional
@@ -157,32 +164,49 @@ public class AuthService {
 
         codeRepository.deleteByUser(user);
         createCode(user);
+        log.info("Verification code resent: userId={}", user.getId());
     }
 
     public AuthResponse login(LoginRequest req) {
         User user = findByIdentifier(req.identifier())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
+                .orElseThrow(() -> {
+                    log.warn("Login failed: unknown identifier");
+                    return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+                });
 
         if (!passwordEncoder.matches(req.password(), user.getPassword())) {
+            log.warn("Login failed (invalid credentials): userId={}", user.getId());
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
         }
         if (!user.isVerified()) {
+            log.warn("Login failed (unverified account): userId={}", user.getId());
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your account first");
         }
 
+        log.info("User logged in: userId={}", user.getId());
         return new AuthResponse(jwtService.generateToken(user.getId()));
     }
 
     private void createCode(User user) {
-        String code = String.format("%05d", random.nextInt(100000));
+        String code = String.format(Locale.ROOT, "%05d", random.nextInt(100000));
 
         VerificationCode vc = new VerificationCode();
         vc.setCode(passwordEncoder.encode(code));
         vc.setUser(user);
         vc.setExpiresAt(LocalDateTime.now().plusMinutes(CODE_MINUTES));
-        codeRepository.save(vc);
+        codeRepository.saveAndFlush(vc);
 
-        log.info("Verification code for {}: {}", user.getUsername(), code);
+        try {
+            codeDeliveryService.sendVerificationCode(user, code);
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            log.error("Failed to deliver verification code: userId={}", user.getId(), ex);
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Could not send verification code. Please try again"
+            );
+        }
     }
 
     private Optional<User> findByIdentifier(String identifier) {

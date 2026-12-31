@@ -19,6 +19,8 @@ import com.rehan.contacts.repository.UserRepository;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -37,6 +39,7 @@ import java.util.Locale;
 @Service
 public class ContactService {
 
+    private static final Logger log = LoggerFactory.getLogger(ContactService.class);
     private static final int MIN_SIZE = 1;
     private static final int MAX_SIZE = 50;
     private static final char LIKE_ESCAPE = '\\';
@@ -111,6 +114,7 @@ public class ContactService {
                 req.phones()
         );
         Contact saved = contactRepository.saveAndFlush(contact);
+        log.info("Contact created: contactId={}, userId={}", saved.getId(), userId);
         return toResponse(saved);
     }
 
@@ -127,6 +131,7 @@ public class ContactService {
                 req.phones()
         );
         Contact saved = contactRepository.saveAndFlush(contact);
+        log.info("Contact updated: contactId={}, userId={}", saved.getId(), userId);
         return toResponse(saved);
     }
 
@@ -135,6 +140,7 @@ public class ContactService {
         Contact contact = findOwnedContact(userId, id);
         contactRepository.delete(contact);
         contactRepository.flush();
+        log.info("Contact deleted: contactId={}, userId={}", id, userId);
     }
 
     private Contact findOwnedContact(Long userId, Long id) {

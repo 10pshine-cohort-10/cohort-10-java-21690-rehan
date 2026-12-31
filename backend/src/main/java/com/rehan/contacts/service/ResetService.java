@@ -40,18 +40,18 @@ public class ResetService {
     private final ResetCodeRepository resetCodeRepository;
     private final PasswordEncoder passwordEncoder;
     private final IdentifierService identifierService;
-    private final ResetCodeDeliveryService resetCodeDeliveryService;
+    private final CodeDeliveryService codeDeliveryService;
 
     public ResetService(UserRepository userRepository,
                         ResetCodeRepository resetCodeRepository,
                         PasswordEncoder passwordEncoder,
                         IdentifierService identifierService,
-                        ResetCodeDeliveryService resetCodeDeliveryService) {
+                        CodeDeliveryService codeDeliveryService) {
         this.userRepository = userRepository;
         this.resetCodeRepository = resetCodeRepository;
         this.passwordEncoder = passwordEncoder;
         this.identifierService = identifierService;
-        this.resetCodeDeliveryService = resetCodeDeliveryService;
+        this.codeDeliveryService = codeDeliveryService;
     }
 
     @Transactional
@@ -114,7 +114,7 @@ public class ResetService {
         resetCodeRepository.saveAndFlush(rc);
 
         try {
-            resetCodeDeliveryService.sendResetCode(user, code);
+            codeDeliveryService.sendResetCode(user, code);
         } catch (RuntimeException ex) {
             log.error("Failed to deliver reset code for user id {}", user.getId(), ex);
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -130,6 +130,7 @@ public class ResetService {
         }
         ResetCode saved = findResetCode(userOpt.get());
         validateCode(saved, req.code());
+        log.info("Reset code verified: userId={}", userOpt.get().getId());
     }
 
     public void applyReset(ResetApplyRequest req) {
@@ -189,6 +190,7 @@ public class ResetService {
             }
             saved.setConsumedAt(LocalDateTime.now());
             resetCodeRepository.save(saved);
+            log.info("Credentials reset applied: userId={}", user.getId());
         });
 
         if (validationError[0] != null) {

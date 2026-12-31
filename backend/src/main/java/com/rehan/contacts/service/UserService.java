@@ -5,6 +5,8 @@ import com.rehan.contacts.dto.ChangePasswordRequest;
 import com.rehan.contacts.dto.UserResponse;
 import com.rehan.contacts.entity.User;
 import com.rehan.contacts.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 @Service
 public class UserService {
 
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private static final int MAX_PASSWORD_BYTES = 72;
 
     private final UserRepository userRepository;
@@ -69,6 +72,7 @@ public class UserService {
             }
         });
 
+        log.info("Username updated: userId={}", userId);
         return new AuthResponse(jwtService.generateToken(userId));
     }
 
@@ -81,6 +85,7 @@ public class UserService {
         User user = findUser(userId);
 
         if (!passwordEncoder.matches(req.currentPassword(), user.getPassword())) {
+            log.warn("Password change failed (wrong current password): userId={}", userId);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is wrong");
         }
         if (passwordEncoder.matches(req.newPassword(), user.getPassword())) {
@@ -89,6 +94,7 @@ public class UserService {
 
         user.setPassword(passwordEncoder.encode(req.newPassword()));
         userRepository.save(user);
+        log.info("Password updated: userId={}", userId);
     }
 
     private User findUser(Long userId) {
