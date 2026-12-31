@@ -29,6 +29,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
@@ -114,7 +116,8 @@ public class ContactService {
                 req.phones()
         );
         Contact saved = contactRepository.saveAndFlush(contact);
-        log.info("Contact created: contactId={}, userId={}", saved.getId(), userId);
+        Long contactId = saved.getId();
+        logAfterCommit(() -> log.info("Contact created: contactId={}, userId={}", contactId, userId));
         return toResponse(saved);
     }
 
@@ -131,7 +134,8 @@ public class ContactService {
                 req.phones()
         );
         Contact saved = contactRepository.saveAndFlush(contact);
-        log.info("Contact updated: contactId={}, userId={}", saved.getId(), userId);
+        Long contactId = saved.getId();
+        logAfterCommit(() -> log.info("Contact updated: contactId={}, userId={}", contactId, userId));
         return toResponse(saved);
     }
 
@@ -140,7 +144,20 @@ public class ContactService {
         Contact contact = findOwnedContact(userId, id);
         contactRepository.delete(contact);
         contactRepository.flush();
-        log.info("Contact deleted: contactId={}, userId={}", id, userId);
+        logAfterCommit(() -> log.info("Contact deleted: contactId={}, userId={}", id, userId));
+    }
+
+    private void logAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     private Contact findOwnedContact(Long userId, Long id) {

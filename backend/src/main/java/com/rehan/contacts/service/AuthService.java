@@ -17,6 +17,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
@@ -64,8 +66,8 @@ public class AuthService {
         String email = blankToNull(req.email());
         String phone = blankToNull(req.phone());
 
-        if (email == null && phone == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter an email or a phone number");
+        if (email == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email is required");
         }
         if (phone != null && !isValidPhone(phone)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid phone number");
@@ -75,15 +77,34 @@ public class AuthService {
         }
 
         String hashedPassword = passwordEncoder.encode(req.password());
+        String code = generateCode();
+        String hashedCode = passwordEncoder.encode(code);
 
-        identifierService.runLocked(() -> saveNewUser(req, email, phone, hashedPassword));
+        User[] created = new User[1];
+        identifierService.runLocked(() -> created[0] = saveNewUser(req, email, phone, hashedPassword, hashedCode));
+
+        User user = created[0];
+        try {
+            codeDeliveryService.sendVerificationCode(user, code);
+        } catch (ResponseStatusException ex) {
+            cleanupFailedRegistration(user.getId());
+            throw ex;
+        } catch (RuntimeException ex) {
+            cleanupFailedRegistration(user.getId());
+            log.error("Failed to deliver verification code: userId={}", user.getId(), ex);
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Could not send verification code. Please try again"
+            );
+        }
+        log.info("User registered: userId={}", user.getId());
     }
 
-    private void saveNewUser(RegisterRequest req, String email, String phone, String hashedPassword) {
+    private User saveNewUser(RegisterRequest req, String email, String phone, String hashedPassword, String hashedCode) {
         if (identifierService.isTaken(req.username())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already taken");
         }
-        if (email != null && identifierService.isTaken(email)) {
+        if (identifierService.isTaken(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
         }
         if (phone != null && identifierService.isTaken(phone)) {
@@ -104,15 +125,13 @@ public class AuthService {
         }
 
         identifierService.reserve(user, req.username(), "Username already taken");
-        if (email != null) {
-            identifierService.reserve(user, email, "Email already registered");
-        }
+        identifierService.reserve(user, email, "Email already registered");
         if (phone != null) {
             identifierService.reserve(user, phone, "Phone already registered");
         }
 
-        createCode(user);
-        log.info("User registered: userId={}", user.getId());
+        saveVerificationCode(user, hashedCode);
+        return user;
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -139,31 +158,67 @@ public class AuthService {
         user.setVerified(true);
         userRepository.save(user);
         codeRepository.deleteByUser(user);
-        log.info("User verified: userId={}", user.getId());
+        Long userId = user.getId();
+        logAfterCommit(() -> log.info("User verified: userId={}", userId));
     }
 
-    @Transactional
     public void resendCode(ResendRequest req) {
-        User user = findByIdentifier(req.identifier())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        String code = generateCode();
+        String hashedCode = passwordEncoder.encode(code);
 
-        if (user.isVerified()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account is already verified");
-        }
+        User[] targetUser = new User[1];
+        Long[] savedCodeId = new Long[1];
+        String[] attachedEmail = new String[1];
 
-        Optional<VerificationCode> last = codeRepository.findTopByUserOrderByIdDesc(user);
-        if (last.isPresent()) {
-            LocalDateTime sentAt = last.get().getExpiresAt().minusMinutes(CODE_MINUTES);
-            LocalDateTime allowedAt = sentAt.plusSeconds(RESEND_WAIT_SECONDS);
-            LocalDateTime now = LocalDateTime.now();
-            if (allowedAt.isAfter(now)) {
-                long millis = Duration.between(now, allowedAt).toMillis();
-                throw new ResendWaitException((int) Math.ceil(millis / 1000.0));
+        identifierService.runLocked(() -> {
+            User matched = findByIdentifier(req.identifier().trim())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+            User user = userRepository.findByIdForUpdate(matched.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+            if (user.isVerified()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account is already verified");
             }
+
+            Optional<VerificationCode> last = codeRepository.findTopByUserOrderByIdDesc(user);
+            if (last.isPresent()) {
+                LocalDateTime sentAt = last.get().getExpiresAt().minusMinutes(CODE_MINUTES);
+                LocalDateTime allowedAt = sentAt.plusSeconds(RESEND_WAIT_SECONDS);
+                LocalDateTime now = LocalDateTime.now();
+                if (allowedAt.isAfter(now)) {
+                    long millis = Duration.between(now, allowedAt).toMillis();
+                    throw new ResendWaitException((int) Math.ceil(millis / 1000.0));
+                }
+            }
+
+            if (user.getEmail() == null || user.getEmail().isBlank()) {
+                attachedEmail[0] = attachRecoveryEmail(user, req);
+            }
+
+            VerificationCode saved = saveVerificationCode(user, hashedCode);
+            targetUser[0] = user;
+            savedCodeId[0] = saved.getId();
+        });
+
+        User user = targetUser[0];
+        try {
+            codeDeliveryService.sendVerificationCode(user, code);
+        } catch (ResponseStatusException ex) {
+            cleanupFailedResend(user.getId(), savedCodeId[0], attachedEmail[0]);
+            throw ex;
+        } catch (RuntimeException ex) {
+            cleanupFailedResend(user.getId(), savedCodeId[0], attachedEmail[0]);
+            log.error("Failed to deliver verification code: userId={}", user.getId(), ex);
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Could not send verification code. Please try again"
+            );
         }
 
-        codeRepository.deleteByUser(user);
-        createCode(user);
+        cleanupOlderVerificationCodes(user.getId(), savedCodeId[0]);
+        if (attachedEmail[0] != null) {
+            log.info("Recovery email attached: userId={}", user.getId());
+        }
         log.info("Verification code resent: userId={}", user.getId());
     }
 
@@ -187,25 +242,94 @@ public class AuthService {
         return new AuthResponse(jwtService.generateToken(user.getId()));
     }
 
-    private void createCode(User user) {
-        String code = String.format(Locale.ROOT, "%05d", random.nextInt(100000));
+    private String generateCode() {
+        return String.format(Locale.ROOT, "%05d", random.nextInt(100000));
+    }
 
+    private VerificationCode saveVerificationCode(User user, String hashedCode) {
         VerificationCode vc = new VerificationCode();
-        vc.setCode(passwordEncoder.encode(code));
+        vc.setCode(hashedCode);
         vc.setUser(user);
         vc.setExpiresAt(LocalDateTime.now().plusMinutes(CODE_MINUTES));
-        codeRepository.saveAndFlush(vc);
+        return codeRepository.saveAndFlush(vc);
+    }
 
-        try {
-            codeDeliveryService.sendVerificationCode(user, code);
-        } catch (ResponseStatusException ex) {
-            throw ex;
-        } catch (RuntimeException ex) {
-            log.error("Failed to deliver verification code: userId={}", user.getId(), ex);
+    private String attachRecoveryEmail(User user, ResendRequest req) {
+        String recoveryEmail = blankToNull(req.email());
+        String rawPassword = req.password();
+        if (recoveryEmail == null || rawPassword == null || rawPassword.isEmpty()) {
             throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Could not send verification code. Please try again"
+                    HttpStatus.BAD_REQUEST,
+                    "An email address and your password are required to verify this account"
             );
+        }
+        if (!passwordEncoder.matches(rawPassword, user.getPassword())) {
+            log.warn("Email recovery failed (invalid credentials): userId={}", user.getId());
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+        }
+        identifierService.reserve(user, recoveryEmail, "Email already registered");
+        user.setEmail(recoveryEmail);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered", ex);
+        }
+        return recoveryEmail;
+    }
+
+    private void cleanupFailedRegistration(Long userId) {
+        try {
+            identifierService.runLocked(() -> userRepository.findByIdForUpdate(userId).ifPresent(user -> {
+                if (!user.isVerified()) {
+                    codeRepository.deleteByUser(user);
+                    codeRepository.flush();
+                    identifierService.releaseAll(user);
+                    userRepository.delete(user);
+                    userRepository.flush();
+                }
+            }));
+        } catch (RuntimeException cleanupEx) {
+            log.error("Failed to clean up unverified user after delivery failure: userId={}", userId, cleanupEx);
+        }
+    }
+
+    private void cleanupFailedResend(Long userId, Long codeId, String attachedEmail) {
+        try {
+            identifierService.runLocked(() -> userRepository.findByIdForUpdate(userId).ifPresent(user -> {
+                codeRepository.findById(codeId).ifPresent(vc -> {
+                    codeRepository.delete(vc);
+                    codeRepository.flush();
+                });
+                if (attachedEmail != null && !user.isVerified() && attachedEmail.equals(user.getEmail())) {
+                    identifierService.release(user, attachedEmail);
+                    user.setEmail(null);
+                    userRepository.saveAndFlush(user);
+                }
+            }));
+        } catch (RuntimeException cleanupEx) {
+            log.error("Failed to clean up verification code after delivery failure: userId={}", userId, cleanupEx);
+        }
+    }
+
+    private void cleanupOlderVerificationCodes(Long userId, Long keepCodeId) {
+        try {
+            identifierService.runLocked(() -> userRepository.findById(userId)
+                    .ifPresent(user -> codeRepository.deleteByUserAndIdNot(user, keepCodeId)));
+        } catch (RuntimeException cleanupEx) {
+            log.warn("Failed to remove older verification codes: userId={}", userId, cleanupEx);
+        }
+    }
+
+    private void logAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
         }
     }
 

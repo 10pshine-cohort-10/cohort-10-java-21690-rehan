@@ -41,8 +41,8 @@ function Register() {
       setError("Username must be 3 to 30 characters");
       return;
     }
-    if (!email && !phone) {
-      setError("Enter an email or a phone number");
+    if (!email) {
+      setError("Email is required");
       return;
     }
     if (phone && !isValidPhone(phone)) {
@@ -106,10 +106,11 @@ function Register() {
           placeholder="name@company.com"
           value={form.email}
           onChange={handleChange}
+          required
         />
         <TextField
           icon="phone"
-          label="Phone"
+          label="Phone (optional)"
           type="tel"
           inputMode="tel"
           name="phone"

@@ -153,6 +153,7 @@ public class ResetService {
         String hashedPassword = newPassword != null ? passwordEncoder.encode(newPassword) : null;
 
         ResponseStatusException[] validationError = new ResponseStatusException[1];
+        Long[] updatedUserId = new Long[1];
 
         identifierService.runLocked(() -> {
             User matched = findUser(req.identifier());
@@ -190,12 +191,13 @@ public class ResetService {
             }
             saved.setConsumedAt(LocalDateTime.now());
             resetCodeRepository.save(saved);
-            log.info("Credentials reset applied: userId={}", user.getId());
+            updatedUserId[0] = user.getId();
         });
 
         if (validationError[0] != null) {
             throw validationError[0];
         }
+        log.info("Credentials reset applied: userId={}", updatedUserId[0]);
     }
 
     private User findUser(String identifier) {

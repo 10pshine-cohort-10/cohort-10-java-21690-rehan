@@ -11,6 +11,9 @@ function Verify() {
   const location = useLocation();
   const [identifier, setIdentifier] = useState(location.state?.identifier || "");
   const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [needsEmail, setNeedsEmail] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -61,9 +64,22 @@ function Verify() {
       return;
     }
 
+    if (needsEmail && (!email.trim() || !password)) {
+      setError("Enter an email address and your password to receive a verification code");
+      return;
+    }
+
     setResending(true);
     try {
-      await resendCode({ identifier: identifier.trim() });
+      const payload = { identifier: identifier.trim() };
+      if (needsEmail) {
+        payload.email = email.trim();
+        payload.password = password;
+      }
+      await resendCode(payload);
+      setNeedsEmail(false);
+      setEmail("");
+      setPassword("");
       setInfo("A new code has been sent");
       setWait(RESEND_SECONDS);
     } catch (err) {
@@ -71,7 +87,11 @@ function Verify() {
       if (err.response?.status === 429 && data?.secondsLeft) {
         setWait(data.secondsLeft);
       } else {
-        setError(data?.message || "Something went wrong");
+        const message = data?.message || "Something went wrong";
+        if (err.response?.status === 400 && message.toLowerCase().includes("email address")) {
+          setNeedsEmail(true);
+        }
+        setError(message);
       }
     } finally {
       setResending(false);
@@ -90,8 +110,38 @@ function Verify() {
           name="identifier"
           placeholder="Enter username, email or phone"
           value={identifier}
-          onChange={(e) => setIdentifier(e.target.value)}
+          onChange={(e) => {
+            setIdentifier(e.target.value);
+            if (needsEmail) {
+              setNeedsEmail(false);
+              setEmail("");
+              setPassword("");
+            }
+          }}
         />
+        {needsEmail && (
+          <>
+            <TextField
+              icon="mail"
+              label="Email"
+              type="email"
+              name="email"
+              placeholder="name@company.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <TextField
+              icon="lock"
+              label="Password"
+              type="password"
+              name="password"
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </>
+        )}
         <TextField
           label="Verification code"
           name="code"

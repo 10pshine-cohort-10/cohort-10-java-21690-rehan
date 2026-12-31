@@ -102,6 +102,28 @@ public class IdentifierService {
         }
     }
 
+    public void release(User user, String value) {
+        if (value == null) {
+            return;
+        }
+        int occurrences = (value.equals(user.getUsername()) ? 1 : 0)
+                + (value.equals(user.getEmail()) ? 1 : 0)
+                + (value.equals(user.getPhone()) ? 1 : 0);
+        if (occurrences <= 1) {
+            userIdentifierRepository.findById(value)
+                    .filter(existing -> existing.getUser().getId().equals(user.getId()))
+                    .ifPresent(existing -> {
+                        userIdentifierRepository.delete(existing);
+                        userIdentifierRepository.flush();
+                    });
+        }
+    }
+
+    public void releaseAll(User user) {
+        userIdentifierRepository.deleteByUser(user);
+        userIdentifierRepository.flush();
+    }
+
     public Optional<User> findByIdentifier(String identifier) {
         return userRepository.findByUsername(identifier)
                 .or(() -> userRepository.findByEmail(identifier))
