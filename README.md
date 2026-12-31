@@ -40,12 +40,22 @@ npm run dev
 
 ## Using it
 
-Register, then enter the 5-digit code that is printed in the backend terminal (`Verification code for ...`). It lasts 5 minutes and you get 5 tries. Press "Resend code" for a new one. After that you can log in.
+Register with an email address, then enter the 5-digit verification code sent to your email. It lasts 5 minutes and you get 5 tries. Press "Resend code" for a new one. After that you can log in.
 
 ## Note
 
 The token secret is random at every start, so restarting the backend logs you out. To use your own, set the `JWT_SECRET` environment variable.
 
-## Password Reset Delivery
+## Email Delivery
 
-Each deployment that enables password reset must provide a `ResetCodeDeliveryService` Spring bean backed by a real mail or SMS provider. By default (`ResetDeliveryConfig`), no delivery provider is configured and reset delivery fails safely without issuing an undelivered code. For local development only, you can opt into the no-op stub with `app.reset.delivery.mode=dev-noop` in `application.properties` (note: `dev-noop` does not transmit or log reset codes).
+Verification and credential-reset codes are sent via SMTP. Set these environment variables (or put them in `backend/src/main/resources/application.properties`) before starting the backend:
+
+```
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=your-email@gmail.com
+MAIL_PASSWORD=your-app-password
+MAIL_FROM=your-email@gmail.com
+```
+
+If `MAIL_HOST` is not set, email delivery stays disabled and fails safely without issuing codes.

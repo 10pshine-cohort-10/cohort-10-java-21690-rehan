@@ -15,5 +15,5 @@ public interface ResetCodeRepository extends JpaRepository<ResetCode, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ResetCode> findFirstByUserOrderByIdDesc(User user);
 
-    void deleteByUser(User user);
+    void deleteByUserAndIdLessThan(User user, Long id);
 }

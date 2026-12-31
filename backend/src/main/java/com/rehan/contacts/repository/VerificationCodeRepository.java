@@ -16,4 +16,6 @@ public interface VerificationCodeRepository extends JpaRepository<VerificationCo
     Optional<VerificationCode> findFirstByUserOrderByIdDesc(User user);
 
     void deleteByUser(User user);
+
+    void deleteByUserAndIdLessThan(User user, Long id);
 }

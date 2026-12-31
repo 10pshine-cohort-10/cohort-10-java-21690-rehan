@@ -14,7 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
@@ -40,84 +39,123 @@ public class ResetService {
     private final ResetCodeRepository resetCodeRepository;
     private final PasswordEncoder passwordEncoder;
     private final IdentifierService identifierService;
-    private final ResetCodeDeliveryService resetCodeDeliveryService;
+    private final CodeDeliveryService codeDeliveryService;
 
     public ResetService(UserRepository userRepository,
                         ResetCodeRepository resetCodeRepository,
                         PasswordEncoder passwordEncoder,
                         IdentifierService identifierService,
-                        ResetCodeDeliveryService resetCodeDeliveryService) {
+                        CodeDeliveryService codeDeliveryService) {
         this.userRepository = userRepository;
         this.resetCodeRepository = resetCodeRepository;
         this.passwordEncoder = passwordEncoder;
         this.identifierService = identifierService;
-        this.resetCodeDeliveryService = resetCodeDeliveryService;
+        this.codeDeliveryService = codeDeliveryService;
     }
 
-    @Transactional
     public void requestReset(ResetRequest req) {
-        Optional<User> matchedOpt = identifierService.findByIdentifier(req.identifier().trim());
-        if (matchedOpt.isEmpty()) {
-            log.info("Reset request ignored: no matching account");
-            return;
-        }
-        Optional<User> lockedOpt = userRepository.findByIdForUpdate(matchedOpt.get().getId());
-        if (lockedOpt.isEmpty()) {
-            log.info("Reset request ignored: account removed before lock");
-            return;
-        }
-        User user = lockedOpt.get();
-        if (!user.isVerified()) {
-            log.info("Reset request ignored: unverified user id {}", user.getId());
-            return;
-        }
+        String code = String.format(Locale.ROOT, "%05d", random.nextInt(100000));
+        String hashedCode = passwordEncoder.encode(code);
 
-        LocalDateTime now = LocalDateTime.now();
-        int requestCount = 1;
-        LocalDateTime windowStartedAt = now;
+        User[] targetUser = new User[1];
+        Long[] savedCodeId = new Long[1];
 
-        Optional<ResetCode> lastOpt = resetCodeRepository.findTopByUserOrderByIdDesc(user);
-        if (lastOpt.isPresent()) {
-            ResetCode last = lastOpt.get();
-            LocalDateTime allowedAt = last.getCreatedAt().plusSeconds(RESEND_WAIT_SECONDS);
-            if (allowedAt.isAfter(now)) {
-                log.info("Reset request throttled (resend wait) for user id {}", user.getId());
+        identifierService.runLocked(() -> {
+            Optional<User> matchedOpt = identifierService.findByIdentifier(req.identifier().trim());
+            if (matchedOpt.isEmpty()) {
+                log.info("Reset request ignored: no matching account");
+                return;
+            }
+            Optional<User> lockedOpt = userRepository.findByIdForUpdate(matchedOpt.get().getId());
+            if (lockedOpt.isEmpty()) {
+                log.info("Reset request ignored: account removed before lock");
+                return;
+            }
+            User user = lockedOpt.get();
+            if (!user.isVerified()) {
+                log.info("Reset request ignored: unverified user id {}", user.getId());
                 return;
             }
 
-            LocalDateTime prevStart = last.getWindowStartedAt() != null
-                    ? last.getWindowStartedAt()
-                    : last.getCreatedAt();
-            int prevCount = last.getRequestCount() != null ? last.getRequestCount() : 1;
+            LocalDateTime now = LocalDateTime.now();
+            int requestCount = 1;
+            LocalDateTime windowStartedAt = now;
 
-            if (prevStart.plusMinutes(WINDOW_MINUTES).isAfter(now)) {
-                if (prevCount >= MAX_REQUESTS_PER_WINDOW) {
-                    log.info("Reset request throttled (hourly limit) for user id {}", user.getId());
+            Optional<ResetCode> lastOpt = resetCodeRepository.findTopByUserOrderByIdDesc(user);
+            if (lastOpt.isPresent()) {
+                ResetCode last = lastOpt.get();
+                LocalDateTime allowedAt = last.getCreatedAt().plusSeconds(RESEND_WAIT_SECONDS);
+                if (allowedAt.isAfter(now)) {
+                    log.info("Reset request throttled (resend wait) for user id {}", user.getId());
                     return;
                 }
-                requestCount = prevCount + 1;
-                windowStartedAt = prevStart;
+
+                LocalDateTime prevStart = last.getWindowStartedAt() != null
+                        ? last.getWindowStartedAt()
+                        : last.getCreatedAt();
+                int prevCount = last.getRequestCount() != null ? last.getRequestCount() : 1;
+
+                if (prevStart.plusMinutes(WINDOW_MINUTES).isAfter(now)) {
+                    if (prevCount >= MAX_REQUESTS_PER_WINDOW) {
+                        log.info("Reset request throttled (hourly limit) for user id {}", user.getId());
+                        return;
+                    }
+                    requestCount = prevCount + 1;
+                    windowStartedAt = prevStart;
+                }
             }
+
+            ResetCode rc = new ResetCode();
+            rc.setCode(hashedCode);
+            rc.setUser(user);
+            rc.setCreatedAt(now);
+            rc.setExpiresAt(now.plusMinutes(CODE_MINUTES));
+            rc.setAttempts(0);
+            rc.setRequestCount(requestCount);
+            rc.setWindowStartedAt(windowStartedAt);
+            ResetCode saved = resetCodeRepository.saveAndFlush(rc);
+
+            targetUser[0] = user;
+            savedCodeId[0] = saved.getId();
+        });
+
+        if (targetUser[0] == null) {
+            return;
         }
 
-        resetCodeRepository.deleteByUser(user);
-
-        String code = String.format(Locale.ROOT, "%05d", random.nextInt(100000));
-        ResetCode rc = new ResetCode();
-        rc.setCode(passwordEncoder.encode(code));
-        rc.setUser(user);
-        rc.setCreatedAt(now);
-        rc.setExpiresAt(now.plusMinutes(CODE_MINUTES));
-        rc.setAttempts(0);
-        rc.setRequestCount(requestCount);
-        rc.setWindowStartedAt(windowStartedAt);
-        resetCodeRepository.saveAndFlush(rc);
-
+        User user = targetUser[0];
+        Long codeId = savedCodeId[0];
         try {
-            resetCodeDeliveryService.sendResetCode(user, code);
+            codeDeliveryService.sendResetCode(user, code);
         } catch (RuntimeException ex) {
             log.error("Failed to deliver reset code for user id {}", user.getId(), ex);
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            cleanupFailedReset(user.getId(), codeId);
+            return;
+        }
+        cleanupOlderResetCodes(user.getId(), codeId);
+    }
+
+    private void cleanupFailedReset(Long userId, Long codeId) {
+        try {
+            identifierService.runLocked(() -> userRepository.findByIdForUpdate(userId).ifPresent(user ->
+                    resetCodeRepository.findById(codeId).ifPresent(rc -> {
+                        if (rc.getUser().getId().equals(user.getId()) && rc.getConsumedAt() == null) {
+                            resetCodeRepository.delete(rc);
+                            resetCodeRepository.flush();
+                        }
+                    })
+            ));
+        } catch (RuntimeException cleanupEx) {
+            log.error("Failed to restore reset state after delivery failure: userId={}", userId, cleanupEx);
+        }
+    }
+
+    private void cleanupOlderResetCodes(Long userId, Long keepCodeId) {
+        try {
+            identifierService.runLocked(() -> userRepository.findByIdForUpdate(userId)
+                    .ifPresent(user -> resetCodeRepository.deleteByUserAndIdLessThan(user, keepCodeId)));
+        } catch (RuntimeException cleanupEx) {
+            log.warn("Failed to remove older reset codes: userId={}", userId, cleanupEx);
         }
     }
 
@@ -130,6 +168,7 @@ public class ResetService {
         }
         ResetCode saved = findResetCode(userOpt.get());
         validateCode(saved, req.code());
+        log.info("Reset code verified: userId={}", userOpt.get().getId());
     }
 
     public void applyReset(ResetApplyRequest req) {
@@ -152,6 +191,7 @@ public class ResetService {
         String hashedPassword = newPassword != null ? passwordEncoder.encode(newPassword) : null;
 
         ResponseStatusException[] validationError = new ResponseStatusException[1];
+        Long[] updatedUserId = new Long[1];
 
         identifierService.runLocked(() -> {
             User matched = findUser(req.identifier());
@@ -189,11 +229,13 @@ public class ResetService {
             }
             saved.setConsumedAt(LocalDateTime.now());
             resetCodeRepository.save(saved);
+            updatedUserId[0] = user.getId();
         });
 
         if (validationError[0] != null) {
             throw validationError[0];
         }
+        log.info("Credentials reset applied: userId={}", updatedUserId[0]);
     }
 
     private User findUser(String identifier) {

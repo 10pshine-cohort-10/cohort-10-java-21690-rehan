@@ -19,6 +19,8 @@ import com.rehan.contacts.repository.UserRepository;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +29,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
@@ -37,6 +41,7 @@ import java.util.Locale;
 @Service
 public class ContactService {
 
+    private static final Logger log = LoggerFactory.getLogger(ContactService.class);
     private static final int MIN_SIZE = 1;
     private static final int MAX_SIZE = 50;
     private static final char LIKE_ESCAPE = '\\';
@@ -111,6 +116,8 @@ public class ContactService {
                 req.phones()
         );
         Contact saved = contactRepository.saveAndFlush(contact);
+        Long contactId = saved.getId();
+        logAfterCommit(() -> log.info("Contact created: contactId={}, userId={}", contactId, userId));
         return toResponse(saved);
     }
 
@@ -127,6 +134,8 @@ public class ContactService {
                 req.phones()
         );
         Contact saved = contactRepository.saveAndFlush(contact);
+        Long contactId = saved.getId();
+        logAfterCommit(() -> log.info("Contact updated: contactId={}, userId={}", contactId, userId));
         return toResponse(saved);
     }
 
@@ -135,6 +144,20 @@ public class ContactService {
         Contact contact = findOwnedContact(userId, id);
         contactRepository.delete(contact);
         contactRepository.flush();
+        logAfterCommit(() -> log.info("Contact deleted: contactId={}, userId={}", id, userId));
+    }
+
+    private void logAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     private Contact findOwnedContact(Long userId, Long id) {

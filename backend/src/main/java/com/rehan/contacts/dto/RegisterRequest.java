@@ -10,7 +10,9 @@ public record RegisterRequest(
         @Size(min = 3, max = 30, message = "Username must be 3 to 30 characters")
         String username,
 
+        @NotBlank(message = "Email is required")
         @Email(message = "Enter a valid email")
+        @Size(max = 255, message = "Email is too long")
         String email,
 
         @Pattern(regexp = "^\\s*+(\\+?[0-9][0-9\\s\\-()]{5,18}[0-9])?\\s*+$", message = "Enter a valid phone number")
